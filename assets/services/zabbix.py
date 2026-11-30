@@ -18,13 +18,15 @@ def build_zabbix_comment(subject: str, body: str) -> str:
     text = body or ""
 
     # Контакты ответственных (замените на актуальные)
+    DEFAULT_CONTRACTS = 'd.dmitrochenkov@newtowers.ru'
+
     CONTACTS = {
-        "problem": "support-l2@example.com",
-        "recovery": "monitoring-log@example.com",
-        "update": "support-l2@example.com",
-        "discovery": "netops@example.com",
-        "autoreg": "sysadmin@example.com",
-        "fallback": "helpdesk@example.com",
+        "problem": DEFAULT_CONTRACTS,
+        "recovery": DEFAULT_CONTRACTS,
+        "update": DEFAULT_CONTRACTS,
+        "discovery": DEFAULT_CONTRACTS,
+        "autoreg": DEFAULT_CONTRACTS,
+        "fallback": DEFAULT_CONTRACTS,
     }
 
     # 1. Проблема (Problem: {EVENT.NAME})

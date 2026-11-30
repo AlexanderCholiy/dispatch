@@ -61,7 +61,7 @@
 
         <div class="email-body open" style="opacity: 1; max-height: none">
           <div class="email-body-content" style="max-height: 600px">
-            {{ email.email_body|linebreaksbr|default:"(пустое письмо)" }}
+            {{ node.email.email_body|default:""|linebreaksbr|default:"(пустое письмо)" }}
           </div>
           {% include "emails/includes/email_attachments_preview.html" %}
         </div>

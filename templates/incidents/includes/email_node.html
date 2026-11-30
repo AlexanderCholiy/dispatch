@@ -13,7 +13,7 @@
       </div>
     
       <div class="email-body">
-        {{ node.email.email_body|linebreaks }}
+        {{ node.email.email_body|default:""|linebreaksbr|default:"(пустое письмо)" }}
       </div>
     
       <div class="email-attachments-wrapper">

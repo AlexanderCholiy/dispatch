@@ -69,7 +69,7 @@
 
         <div class="email-body hidden">
           <div class="email-body-content">
-            {{ email.email_body|linebreaksbr|default:"(пустое письмо)" }}
+            {{ email.email_body|default:""|linebreaksbr|default:"(пустое письмо)" }}
           </div>
           {% include "emails/includes/email_attachments_preview.html" %}
         </div>
