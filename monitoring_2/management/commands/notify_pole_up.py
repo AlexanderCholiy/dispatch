@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.mail import send_mail
 from django.core.management.base import BaseCommand
+from django.db import OperationalError
 from django.db.models import Q, QuerySet, Subquery
 from requests.adapters import HTTPAdapter
 from tqdm import tqdm
@@ -81,6 +82,11 @@ class Command(BaseCommand):
 
         try:
             self.notify_pole_rhu_up()
+        except OperationalError as e:
+            monitoring_2_logger.error(
+                'Ошибка подключения к БД мониторинга 2.0 '
+                f'при отправке уведомлений о включении опор: {str(e).strip()}'
+            )
         except KeyboardInterrupt:
             raise
         except Exception as e:

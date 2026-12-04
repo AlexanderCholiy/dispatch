@@ -1,4 +1,5 @@
 from django.core.management.base import BaseCommand
+from django.db import OperationalError
 
 from assets.constants import CACHE_KEY_CHECK_ASSETS_RUN, MAX_CHECK_ASSETS_TTL
 from assets.services.get_problem_assets_without_incidents import (
@@ -22,9 +23,16 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         bot_user = User.objects.filter(username=BOT_USERNAME).first()
 
-        unactive_err_assets = get_problem_assets_without_incidents(
-            bot_user=bot_user
-        )
+        try:
+            unactive_err_assets = get_problem_assets_without_incidents(
+                bot_user=bot_user
+            )
+        except OperationalError as e:
+            assets_logger.error(
+                'Ошибка подключения к БД мониторинга 2.0 при проверке '
+                f'проблемного активного оборудования: {str(e).strip()}'
+            )
+            return
 
         if not unactive_err_assets:
             assets_logger.debug(

@@ -76,7 +76,7 @@ a.disabled {
 }
 
 .ttl-badge.is-expired {
-  background-color: var(--green-color);
+  background-color: var(--red-color);
 }
 
 @media (max-width: 768px) {

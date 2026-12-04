@@ -1815,14 +1815,6 @@ class IncidentStage(models.Model):
         verbose_name='Название этапа',
         max_length=MAX_ST_DESCRIPTION,
     )
-    sla_deadline_minutes = models.PositiveIntegerField(
-        verbose_name='SLA этапа (минут)',
-        null=True,
-        blank=True,
-        help_text=(
-            'Опционально. Если пусто — SLA для этапа не задан.'
-        ),
-    )
     order = models.PositiveIntegerField(
         verbose_name='Порядок',
         default=0,
@@ -1852,6 +1844,46 @@ class IncidentStage(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class IncidentStageRegionSLA(models.Model):
+    """Настройка SLA этапа в разрезе регионов."""
+
+    stage = models.ForeignKey(
+        IncidentStage,
+        on_delete=models.CASCADE,
+        related_name='region_sla',
+        verbose_name='Этап',
+    )
+    region = models.ForeignKey(
+        Region,
+        on_delete=models.CASCADE,
+        related_name='stage_sla',
+        verbose_name='Регион',
+    )
+    sla_deadline_minutes = models.PositiveIntegerField(
+        verbose_name='SLA этапа (минут)',
+        null=True,
+        blank=True,
+        help_text=(
+            'Опционально. Если пусто — SLA для этапа в этом регионе не задан.'
+        ),
+    )
+
+    class Meta:
+        verbose_name = 'SLA этапа по региону'
+        verbose_name_plural = 'SLA этапов по регионам'
+        constraints = [
+            models.UniqueConstraint(
+                fields=('stage', 'region'),
+                name='uniq_incident_stage_region_sla',
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f'{self.stage} ({self.region}): {self.sla_deadline_minutes} мин.'
+        )
 
 
 class IncidentStageTime(models.Model):
@@ -1992,11 +2024,26 @@ class IncidentStageTime(models.Model):
         return timedelta_to_human_time(duration)
 
     @property
+    def sla_minutes(self) -> Optional[int]:
+        """Возвращает SLA в минутах с учетом региона опоры инцидента."""
+        pole = getattr(self.incident, 'pole', None)
+        region = getattr(pole, 'region', None)
+
+        if not region:
+            return None
+
+        # Если предзагружено через prefetch_related('stage__region_sla'),
+        # поиск пройдет в памяти без лишних SQL-запросов:
+        for item in self.stage.region_sla.all():
+            if item.region_id == region.id:
+                return item.sla_deadline_minutes
+        return None
+
+    @property
     def sla_deadline(self) -> Optional[datetime]:
-        if self.start_date and self.stage.sla_deadline_minutes:
-            return self.start_date + timedelta(
-                minutes=self.stage.sla_deadline_minutes
-            )
+        minutes = self.sla_minutes
+        if self.start_date and minutes:
+            return self.start_date + timedelta(minutes=minutes)
         return None
 
     @property
@@ -2010,16 +2057,16 @@ class IncidentStageTime(models.Model):
     @property
     def ttl_state(self) -> str:
         """Состояние SLA этапа для отображения: ok / expired / none."""
-        if not self.stage.sla_deadline_minutes or self.is_sla_expired is None:
+        expired = self.is_sla_expired
+        if expired is None:
             return 'none'
-        return 'expired' if self.is_sla_expired else 'ok'
+        return 'expired' if expired else 'ok'
 
     @property
     def ttl_title(self) -> str:
-        if self.ttl_state == 'none':
-            return 'Отсутствует'
+        minutes = self.sla_minutes
+        if self.ttl_state == 'none' or not minutes:
+            return 'SLA: Отсутствует'
         verdict = 'Просрочен' if self.ttl_state == 'expired' else 'В норме'
-        sla = timedelta_to_human_time(
-            timedelta(minutes=self.stage.sla_deadline_minutes)
-        )
-        return f'SLA {sla} — {verdict}'
+        sla = timedelta_to_human_time(timedelta(minutes=minutes))
+        return f'SLA {sla}: {verdict}'

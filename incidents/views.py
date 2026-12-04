@@ -61,6 +61,7 @@ from emails.services.get_previous_email_body import get_previous_email_body
 from emails.tasks import send_incident_email_task
 from incidents.constants import VOLS_DEFAULT_PARTICIPANTS
 from incidents.permissions import can_manage_incident
+from incidents.services import get_incident_stage_summary
 from incidents.services.get_incident_auto_close_ttl import (
     get_incident_auto_close_ttl,
 )
@@ -1288,31 +1289,9 @@ def incident_detail(request: HttpRequest, incident_id: int) -> HttpResponse:
                     .first()
                 )
 
-        stage_panel_links = []
-        for prefix, category_name in STAGE_CATEGORY_BY_PREFIX.items():
-            latest_phase = (
-                IncidentStageTime.objects
-                .filter(
-                    incident=incident,
-                    stage__category__name=category_name,
-                    start_date__isnull=False,
-                )
-                .select_related('stage', 'stage__category', 'author')
-                .order_by('-start_date', '-id')
-                .first()
+            latest_phase_by_prefix, stage_panel_links = (
+                get_incident_stage_summary(target_incident)
             )
-            stage_panel_links.append({
-                'prefix': prefix,
-                'category': category_name,
-                'url': reverse(
-                    f'incidents:{prefix}_stage_times',
-                    kwargs={'incident_id': incident.pk, 'prefix': prefix},
-                ),
-                'latest_phase': latest_phase,
-                'latest_phase_title': (
-                    latest_phase.stage.name if latest_phase else 'нет этапов'
-                ),
-            })
 
             context = {
                 'incident': target_incident,
@@ -1504,44 +1483,9 @@ def incident_detail(request: HttpRequest, incident_id: int) -> HttpResponse:
 
     incident_similarity = incident_similarity_service.find_similar(incident)
 
-    latest_phase_by_prefix = {}
-    for prefix, category_name in STAGE_CATEGORY_BY_PREFIX.items():
-        latest_phase_by_prefix[prefix] = (
-            IncidentStageTime.objects
-            .filter(
-                incident=incident,
-                stage__category__name=category_name,
-            )
-            .select_related('stage', 'stage__category', 'author')
-            .order_by('-start_date', '-id')
-            .first()
-        )
-
-    stage_panel_links = []
-    for prefix, category_name in STAGE_CATEGORY_BY_PREFIX.items():
-        latest_phase = (
-            IncidentStageTime.objects
-            .filter(
-                incident=incident,
-                stage__category__name=category_name,
-                start_date__isnull=False,
-            )
-            .select_related('stage', 'stage__category', 'author')
-            .order_by('-start_date', '-id')
-            .first()
-        )
-        stage_panel_links.append({
-            'prefix': prefix,
-            'category': category_name,
-            'url': reverse(
-                f'incidents:{prefix}_stage_times',
-                kwargs={'incident_id': incident.pk, 'prefix': prefix},
-            ),
-            'latest_phase': latest_phase,
-            'latest_phase_title': (
-                latest_phase.stage.name if latest_phase else 'нет этапов'
-            ),
-        })
+    latest_phase_by_prefix, stage_panel_links = (
+        get_incident_stage_summary(incident)
+    )
 
     context = {
         'incident': incident,
@@ -3943,14 +3887,27 @@ def incident_stage_times(request: HttpRequest, incident_id: int, prefix: str):
     if prefix not in STAGE_TIME_FORMSETS:
         raise Http404('Неизвестная категория этапов.')
 
-    incident = get_object_or_404(Incident, pk=incident_id)
+    incident = get_object_or_404(
+        Incident.objects.select_related('pole', 'pole__region'),
+        pk=incident_id,
+    )
     FormSet = STAGE_TIME_FORMSETS[prefix]
     can_manage = can_manage_incident(request.user, incident)
 
-    queryset = IncidentStageTime.objects.filter(
-        incident=incident,
-        stage__category__name=STAGE_CATEGORY_BY_PREFIX[prefix],
-    ).select_related('stage', 'author')
+    queryset = (
+        IncidentStageTime.objects
+        .filter(
+            incident=incident,
+            stage__category__name=STAGE_CATEGORY_BY_PREFIX[prefix],
+        )
+        .select_related(
+            'incident__pole__region',
+            'stage',
+            'stage__category',
+            'author',
+        )
+        .prefetch_related('stage__region_sla')
+    )
 
     back_url = reverse(
         'incidents:incident_detail', kwargs={'incident_id': incident.pk}
@@ -3970,6 +3927,7 @@ def incident_stage_times(request: HttpRequest, incident_id: int, prefix: str):
         formset = FormSet(
             request.POST,
             instance=incident,
+            queryset=queryset,
             author=request.user,
             can_manage=can_manage,
         )
@@ -4009,6 +3967,16 @@ def incident_stage_times(request: HttpRequest, incident_id: int, prefix: str):
             can_manage=can_manage,
         )
 
+    available_stages = (
+        IncidentStage.objects
+        .filter(
+            is_active=True,
+            category__name=STAGE_CATEGORY_BY_PREFIX[prefix],
+        )
+        .prefetch_related('region_sla')
+        .order_by('order', 'name')
+    )
+
     return render(
         request,
         'incidents/stages/incident_stage_times.html',
@@ -4021,9 +3989,6 @@ def incident_stage_times(request: HttpRequest, incident_id: int, prefix: str):
             'can_manage': can_manage,
             'current_stage_url': current_stage_url,
             'back_url': back_url,
-            'available_stages': IncidentStage.objects.filter(
-                is_active=True,
-                category__name=STAGE_CATEGORY_BY_PREFIX[prefix],
-            ).order_by('order', 'name'),
+            'available_stages': available_stages,
         },
     )

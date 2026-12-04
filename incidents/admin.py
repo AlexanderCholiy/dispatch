@@ -27,6 +27,7 @@ from .models import (
     IncidentLink,
     IncidentSourceType,
     IncidentStage,
+    IncidentStageRegionSLA,
     IncidentStageTime,
     IncidentStatus,
     IncidentStatusHistory,
@@ -439,32 +440,49 @@ class RegionRvrEmailAssignmentAdmin(admin.ModelAdmin):
         )
 
 
+class IncidentStageRegionSLAInline(admin.TabularInline):
+    model = IncidentStageRegionSLA
+    extra = 1
+    autocomplete_fields = ('region',)
+
+
 @admin.register(IncidentStage)
 class IncidentStageAdmin(admin.ModelAdmin):
     list_display = (
         'name', 'category', 'order',
-        'sla_deadline_minutes', 'is_active',
+        'regions_sla_summary', 'is_active',
     )
     list_editable = ('order', 'is_active')
     list_filter = ('is_active', 'category')
     search_fields = ('name',)
     ordering = ('order', 'name', 'id')
+    inlines = (IncidentStageRegionSLAInline,)
 
     def get_queryset(self, request):
         return (
             super()
             .get_queryset(request)
             .select_related('category')
+            .prefetch_related('region_sla__region')
         )
+
+    @admin.display(description='SLA по регионам')
+    def regions_sla_summary(self, obj):
+        slas = [
+            f'{item.region}: {item.sla_deadline_minutes} мин.'
+            for item in obj.region_sla.all()
+            if item.sla_deadline_minutes is not None
+        ]
+        return ', '.join(slas) if slas else '—'
 
 
 @admin.register(IncidentStageTime)
 class IncidentStageTimeAdmin(admin.ModelAdmin):
     list_display = (
         'incident', 'stage', 'start_date',
-        'end_date', 'duration_label',
+        'end_date', 'duration_label', 'ttl_title',
     )
-    list_filter = ('stage__category', 'stage',)
+    list_filter = ('stage__category', 'stage', 'incident__pole__region')
     search_fields = ('incident__code',)
     autocomplete_fields = ('incident', 'stage', 'author')
     date_hierarchy = 'start_date'
@@ -476,12 +494,19 @@ class IncidentStageTimeAdmin(admin.ModelAdmin):
             .get_queryset(request)
             .select_related(
                 'incident',
+                'incident__pole',
+                'incident__pole__region',
                 'stage',
                 'stage__category',
                 'author',
             )
+            .prefetch_related('stage__region_slas')
         )
 
     @admin.display(description='Длительность')
     def duration_label(self, obj):
         return obj.duration_label
+
+    @admin.display(description='Статус SLA')
+    def ttl_title(self, obj):
+        return obj.ttl_title
