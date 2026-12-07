@@ -2,6 +2,7 @@ import copy
 import os
 from datetime import datetime
 from typing import Optional
+from datetime import timedelta
 
 from dal import autocomplete
 from django import forms
@@ -47,6 +48,7 @@ from .constants import (
     RVR_CATEGORY,
     STAGE_CATEGORY_BY_PREFIX,
     STATUSES_FOR_AUTOCLOSE,
+    ON_HOLD_STATUS_NAME,
 )
 from .models import (
     Incident,
@@ -1165,6 +1167,9 @@ class IncidentForm(forms.ModelForm):
             new_status.name in FINISHED_STATUS_NAMES if new_status else False
         )
 
+        if new_status and new_status.name != ON_HOLD_STATUS_NAME:
+            instance.on_hold_until = None
+
         if commit:
             instance.save()
             if cat_objs:
@@ -1539,3 +1544,53 @@ STAGE_TIME_FORMSETS = {
     'dgu': DGUStageTimeFormSet,
     'eks': EKSStageTimeFormSet,
 }
+
+
+class IncidentOnHoldForm(forms.Form):
+    on_hold_until = forms.DateTimeField(
+        label='Отложить до',
+        required=True,
+        widget=forms.DateTimeInput(
+            format='%Y-%m-%dT%H:%M',
+            attrs={
+                'type': 'datetime-local',
+                'class': 'form-control',
+            },
+        ),
+        input_formats=['%Y-%m-%dT%H:%M'],
+    )
+
+    def __init__(self, *args, incident: Incident, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.incident = incident
+
+        min_dt = timezone.localtime(timezone.now() + timedelta(minutes=5))
+        self.fields['on_hold_until'].widget.attrs['min'] = min_dt.strftime(
+            '%Y-%m-%dT%H:%M'
+        )
+
+        if incident.on_hold_until and not self.is_bound:
+            local_dt = timezone.localtime(incident.on_hold_until)
+            self.fields['on_hold_until'].initial = local_dt.strftime(
+                '%Y-%m-%dT%H:%M'
+            )
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        if self.incident.is_incident_finish:
+            raise forms.ValidationError(
+                'Нельзя отложить завершенный инцидент.'
+            )
+
+        return cleaned_data
+
+    def clean_on_hold_until(self):
+        on_hold_until = self.cleaned_data['on_hold_until']
+
+        if on_hold_until <= timezone.now():
+            raise forms.ValidationError(
+                'Дата и время должны быть в будущем.'
+            )
+
+        return on_hold_until

@@ -214,6 +214,7 @@ class IncidentAdmin(admin.ModelAdmin):
             'fields': (
                 'is_incident_finish',
                 'incident_finish_date',
+                'on_hold_until',
                 'auto_close_date',
                 'is_auto_incident',
                 'source_type',

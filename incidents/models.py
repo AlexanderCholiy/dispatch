@@ -307,6 +307,12 @@ class Incident(models.Model):
         verbose_name='Источник регистрации',
         db_index=True,
     )
+    on_hold_until = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Отложен до',
+        db_index=True,
+    )
 
     class Meta:
         verbose_name = 'инцидент'
@@ -404,6 +410,16 @@ class Incident(models.Model):
         elif not self.is_incident_finish:
             # Если вдруг снова открыли:
             self.incident_finish_date = None
+
+        if self.is_incident_finish and self.on_hold_until is not None:
+            self.on_hold_until = None
+            if (
+                'update_fields' in kwargs
+                and kwargs['update_fields'] is not None
+            ):
+                update_fields = set(kwargs['update_fields'])
+                update_fields.add('on_hold_until')
+                kwargs['update_fields'] = list(update_fields)
 
         is_new = self.pk is None
         super().save(*args, **kwargs)

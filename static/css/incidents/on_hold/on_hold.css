@@ -1,0 +1,60 @@
+.on-hold-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  margin-top: var(--space-xl);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--extra-color);
+}
+
+.on-hold-card .form-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-block: var(--space-lg);
+}
+
+.on-hold-card .text-danger {
+  margin-top: var(--space-sm);
+  font-size: var(--font-sm);
+  color: var(--red-color);
+}
+
+.on-hold-card .alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+  margin-bottom: var(--space-lg);
+  font-size: var(--font-sm);
+  color: var(--color);
+  background-color: var(--background-color);
+}
+
+.on-hold-card .alert i {
+  font-size: var(--font-lg);
+  flex-shrink: 0;
+}
+
+.on-hold-card .alert strong {
+    font-weight: 600;
+}
+
+/* Когда инцидент уже отложен */
+.on-hold-card .alert-warning {
+    border-left-color: var(--yellow-color);
+}
+
+.on-hold-card .alert-warning i {
+    color: var(--yellow-color);
+}
+
+/* Информационная подсказка при первой установке */
+.on-hold-card .alert-info {
+    border-left-color: var(--blue-color);
+}
+
+.on-hold-card .alert-info i {
+    color: var(--blue-color);
+}

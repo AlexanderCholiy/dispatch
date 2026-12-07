@@ -107,6 +107,8 @@ from .constants import (
     RVR_CATEGORY,
     STAGE_CATEGORY_BY_PREFIX,
     SUBJECT_WARNING_TEXT,
+    ON_HOLD_STATUS_NAME,
+    ON_HOLD_STATUS_DESC,
 )
 from .forms import (
     STAGE_TIME_FORMSETS,
@@ -115,6 +117,7 @@ from .forms import (
     IncidentLinkInlineForm,
     MoveEmailsForm,
     NewEmailForm,
+    IncidentOnHoldForm,
 )
 from .models import (
     Comment,
@@ -3990,5 +3993,81 @@ def incident_stage_times(request: HttpRequest, incident_id: int, prefix: str):
             'current_stage_url': current_stage_url,
             'back_url': back_url,
             'available_stages': available_stages,
+        },
+    )
+
+
+@login_required
+@role_required(allowed_roles=[Roles.DISPATCH, Roles.INTERN])
+def incident_on_hold(request: HttpRequest, incident_id: int):
+    incident = get_object_or_404(Incident, pk=incident_id)
+    if incident.is_incident_finish:
+        messages.error(request, 'Нельзя отложить завершенный инцидент.')
+        return redirect('incidents:incident_detail', incident_id=incident.id)
+
+    form = IncidentOnHoldForm(request.POST or None, incident=incident)
+
+    if request.method == 'POST' and form.is_valid():
+        on_hold_until = form.cleaned_data['on_hold_until']
+
+        with transaction.atomic():
+            # Блокируем запись на время проверки и обновления
+            incident = Incident.objects.select_for_update().get(pk=incident.pk)
+
+            last_history = (
+                IncidentStatusHistory.objects.filter(incident=incident)
+                .select_related('status')
+                .order_by('-insert_date', '-id')
+                .first()
+            )
+
+            is_already_on_hold = (
+                last_history is not None
+                and last_history.status.name == ON_HOLD_STATUS_NAME
+            )
+
+            incident.on_hold_until = on_hold_until
+            incident.save(update_fields=['on_hold_until', 'update_date'])
+
+            if is_already_on_hold:
+                messages.success(
+                    request,
+                    (
+                        'Время отсрочки обновлено до '
+                        f'{on_hold_until:%d.%m.%Y %H:%M}.'
+                    ),
+                )
+            else:
+                on_hold_status, _ = IncidentStatus.objects.get_or_create(
+                    name=ON_HOLD_STATUS_NAME,
+                    defaults={'description': ON_HOLD_STATUS_DESC}
+                )
+
+                cat_names = set(
+                    incident.categories.values_list('name', flat=True)
+                )
+
+                IncidentStatusHistory.objects.create(
+                    incident=incident,
+                    status=on_hold_status,
+                    author=request.user,
+                    is_avr_category=AVR_CATEGORY in cat_names,
+                    is_rvr_category=RVR_CATEGORY in cat_names,
+                    is_dgu_category=DGU_CATEGORY in cat_names,
+                    is_eks_category=EKS_CATEGORY in cat_names,
+                )
+                messages.success(
+                    request,
+                    f'Инцидент отложен до {on_hold_until:%d.%m.%Y %H:%M}.',
+                )
+
+        return redirect('incidents:incident_detail', incident_id=incident.id)
+
+    return render(
+        request,
+        'incidents/on_hold/incident_on_hold.html',
+        {
+            'form': form,
+            'incident': incident,
         },
     )

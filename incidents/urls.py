@@ -70,6 +70,11 @@ urlpatterns = [
         views.notify_feedback_avr_contractor,
         name='notify_feedback_avr_contractor'
     ),
+    path(
+        'incidents/<int:incident_id>/on-hold/',
+        views.incident_on_hold,
+        name='incident_on_hold'
+    ),
 ]
 
 urlpatterns += [

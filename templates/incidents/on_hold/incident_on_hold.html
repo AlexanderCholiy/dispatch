@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/incidents/on_hold/on_hold.css' %}">
+{% endblock %}
+
+{% block title %}Отложить: {{ incident }}{% endblock %}
+
+{% block content %}
+<div class="container-sm">
+  <div class="card on-hold-card">
+
+    <div class="card-body">
+      {% if incident.on_hold_until %}
+        <div class="alert alert-warning py-2 px-3 mb-3">
+          <i class="bx bx-info-circle"></i>
+          Сейчас инцидент отложен до <strong>{{ incident.on_hold_until|date:"d.m.Y H:i" }}</strong>
+        </div>
+      {% else %}
+        <div class="alert alert-light border py-2 px-3 mb-3">
+          <i class="bx bx-info-circle"></i>
+          Статус инцидента будет переведен в <strong>«Отложен»</strong> до указанного времени
+        </div>
+      {% endif %}
+
+      <form method="post">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger">
+            {{ form.non_field_errors }}
+          </div>
+        {% endif %}
+
+        <div class="form-group mb-3">
+          {{ form.on_hold_until }}
+
+          {% if form.on_hold_until.errors %}
+            <div class="text-danger small mt-1">
+              {% for error in form.on_hold_until.errors %}
+                <div>{{ error }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="on-hold-actions">
+          <a href="{% url 'incidents:incident_detail' incident.id %}" class="btn btn-secondary">
+            Отмена
+          </a>
+          <button type="submit" class="btn btn-primary">
+            Сохранить
+          </button>
+        </div>
+      </form>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
