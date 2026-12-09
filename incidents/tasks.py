@@ -13,8 +13,10 @@ from .constants import (
     DGU_CATEGORY,
     EKS_CATEGORY,
     END_STATUS_NAME,
+    ON_HOLD_STATUS_NAME,
     RVR_CATEGORY,
     STATUSES_FOR_AUTOCLOSE,
+    WAIT_ACCEPTANCE_STATUS_NAME,
 )
 from .models import Incident, IncidentStatus, IncidentStatusHistory
 
@@ -216,4 +218,150 @@ def check_stale_auto_closes():
     else:
         celery_logger.debug(
             'Нет закрытых инцидентов с выставленной датой автозакрытия.'
+        )
+
+
+@shared_task(
+    bind=True,
+    max_retries=3,
+    default_retry_delay=15,
+    queue='low',
+    soft_time_limit=30,
+    time_limit=40,
+    ignore_result=True,
+    acks_late=True,
+)
+def wake_up_incident_from_hold(self, incident_id: int):
+    """Задача для возврата инцидента в работу по истечении времени отсрочки."""
+    try:
+        status_history_qs = (
+            IncidentStatusHistory.objects
+            .select_related('status')
+            .order_by('-insert_date', '-id')
+        )
+
+        incident = (
+            Incident.objects
+            .prefetch_related(
+                'categories',
+                Prefetch(
+                    'status_history',
+                    queryset=status_history_qs,
+                    to_attr='prefetched_status_history',
+                ),
+            )
+            .get(pk=incident_id)
+        )
+
+        if not incident.on_hold_until or incident.is_incident_finish:
+            return
+
+        now = timezone.now()
+        # Если диспетчер перенес отсрочку на более позднее время — старый
+        # таймер игнорируем
+        if now < incident.on_hold_until:
+            celery_logger.debug(
+                f'Инцидент {incident}: время отсрочки перенесено на '
+                f'{incident.on_hold_until}. Пропуск.'
+            )
+            return
+
+        last_status: IncidentStatus | None = (
+            incident.prefetched_status_history[0].status
+            if incident.prefetched_status_history
+            else None
+        )
+
+        hold_time = timezone.localtime(incident.on_hold_until)
+        formatted_time = hold_time.strftime(DATETIME_FORMAT)
+        comment_text = (
+            f'Истек срок отсрочки ({formatted_time}). '
+            'Инцидент возвращен в работу.'
+        )
+
+        incident.was_read = False
+        incident.on_hold_until = None
+
+        if last_status and last_status.name == ON_HOLD_STATUS_NAME:
+            wait_status, _ = IncidentStatus.objects.get_or_create(
+                name=WAIT_ACCEPTANCE_STATUS_NAME
+            )
+            incident.statuses.add(wait_status)
+
+            category_names = {c.name for c in incident.categories.all()}
+
+            IncidentStatusHistory.objects.create(
+                incident=incident,
+                status=wait_status,
+                comments=comment_text,
+                is_avr_category=AVR_CATEGORY in category_names,
+                is_rvr_category=RVR_CATEGORY in category_names,
+                is_dgu_category=DGU_CATEGORY in category_names,
+                is_eks_category=EKS_CATEGORY in category_names,
+            )
+
+        incident.save(
+            update_fields=['was_read', 'on_hold_until', 'update_date']
+        )
+
+        celery_logger.debug(f'Инцидент {incident}: {comment_text}')
+
+    except Incident.DoesNotExist:
+        celery_logger.error(f'Инцидент ID: {incident_id} не найден.')
+    except Exception as e:
+        celery_logger.exception(
+            f'Ошибка при снятии инцидента {incident_id} с отсрочки: {e}'
+        )
+        raise self.retry(exc=e, countdown=60)
+
+
+@shared_task(
+    queue='low',
+    ignore_result=True,
+    soft_time_limit=30,
+    time_limit=45,
+)
+def check_stale_on_hold():
+    """
+    Периодическая задача.
+    Проверяет инциденты с установленной on_hold_until, которые должны были
+    вернуться в работу, но не вернулись.
+    """
+    now = timezone.now()
+
+    stale_incidents = Incident.objects.filter(
+        on_hold_until__lte=now,
+        is_incident_finish=False,
+    ).exclude(on_hold_until=None)
+
+    count = 0
+    for incident in stale_incidents:
+        celery_logger.warning(
+            f'Найден зависший инцидент {incident} с просроченной датой '
+            'отсрочки. Принудительный возврат в работу.'
+        )
+
+        wake_up_incident_from_hold.delay(incident.id)
+        count += 1
+
+    if not count:
+        celery_logger.debug('Зависших инцидентов с отсрочкой не найдено.')
+
+    stale_closed_qs = Incident.objects.filter(
+        on_hold_until__isnull=False,
+        is_incident_finish=True,
+    )
+
+    count = stale_closed_qs.count()
+
+    if count:
+        updated_count = stale_closed_qs.update(on_hold_until=None)
+
+        celery_logger.info(
+            f'Успешно очищено on_hold_until у {updated_count} закрытых '
+            'инцидентов.'
+        )
+    else:
+        celery_logger.debug(
+            'Нет закрытых инцидентов с выставленной датой отсрочки.'
         )

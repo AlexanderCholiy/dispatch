@@ -7,7 +7,7 @@ from api.utils import conversion_utc_datetime
 from core.utils import timedelta_to_human_time
 from incidents.constants import POWER_ISSUE_TYPES
 from incidents.models import Incident
-from ts.models import BaseStationOperator, Region, PilotProject
+from ts.models import BaseStationOperator, PilotProject, Region
 from users.models import Roles
 
 

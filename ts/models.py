@@ -1,10 +1,10 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 from core.constants import MAX_LG_DESCRIPTION, MAX_ST_DESCRIPTION
 from emails.constants import MAX_EMAIL_LEN
-from django.utils import timezone
-from django.core.exceptions import ValidationError
 
 from .constants import (
     MAX_PHONE_LEN,

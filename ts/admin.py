@@ -19,13 +19,13 @@ from .models import (
     BaseStationOperator,
     BaseStationOperatorContract,
     ContractorEmail,
+    PilotProject,
     Pole,
     PoleContractorEmail,
     PoleContractorPhone,
     Region,
     Vols,
     VolsContractor,
-    PilotProject,
 )
 
 admin.site.empty_value_display = EMPTY_VALUE

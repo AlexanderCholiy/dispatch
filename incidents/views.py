@@ -72,6 +72,7 @@ from incidents.services.notify_contractor_incident_closed import (
 )
 from incidents.services.status_transition import get_allowed_statuses
 from incidents.services.valid_contractor_match import is_valid_contractor_match
+from incidents.tasks import wake_up_incident_from_hold
 from monitoring_2.services.monitoring_equipment import (
     get_monitiring_2_cache_equipment,
 )
@@ -103,21 +104,21 @@ from .constants import (
     NOTIFY_CONTRACTOR_STATUS_NAME,
     NOTIFY_OP_END_STATUS_NAME,
     NOTIFY_OP_IN_WORK_STATUS_NAME,
+    ON_HOLD_STATUS_DESC,
+    ON_HOLD_STATUS_NAME,
     PAGE_SIZE_INCIDENTS_CHOICES,
     RVR_CATEGORY,
     STAGE_CATEGORY_BY_PREFIX,
     SUBJECT_WARNING_TEXT,
-    ON_HOLD_STATUS_NAME,
-    ON_HOLD_STATUS_DESC,
 )
 from .forms import (
     STAGE_TIME_FORMSETS,
     ConfirmMoveEmailsForm,
     IncidentForm,
     IncidentLinkInlineForm,
+    IncidentOnHoldForm,
     MoveEmailsForm,
     NewEmailForm,
-    IncidentOnHoldForm,
 )
 from .models import (
     Comment,
@@ -4060,6 +4061,14 @@ def incident_on_hold(request: HttpRequest, incident_id: int):
                     request,
                     f'Инцидент отложен до {on_hold_until:%d.%m.%Y %H:%M}.',
                 )
+
+            # Планируем задачу только после успешного коммита транзакции:
+            transaction.on_commit(
+                lambda: wake_up_incident_from_hold.apply_async(
+                    args=[incident.id],
+                    eta=on_hold_until,
+                )
+            )
 
         return redirect('incidents:incident_detail', incident_id=incident.id)
 

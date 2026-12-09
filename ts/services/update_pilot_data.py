@@ -9,7 +9,7 @@ from django.db import transaction
 from tqdm import tqdm
 
 from core.loggers import ts_logger
-from ts.constants import PILOT_FILE, DB_CHUNK_UPDATE
+from ts.constants import DB_CHUNK_UPDATE, PILOT_FILE
 from ts.models import AVRContractor, PilotProject, Pole
 
 

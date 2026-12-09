@@ -1,8 +1,7 @@
 import copy
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
-from datetime import timedelta
 
 from dal import autocomplete
 from django import forms
@@ -45,10 +44,10 @@ from .constants import (
     MAX_STAGE_TIMES_PER_FORM,
     NOTIFIED_CONTRACTOR_STATUS_NAME,
     NOTIFIED_OP_END_STATUS_NAME,
+    ON_HOLD_STATUS_NAME,
     RVR_CATEGORY,
     STAGE_CATEGORY_BY_PREFIX,
     STATUSES_FOR_AUTOCLOSE,
-    ON_HOLD_STATUS_NAME,
 )
 from .models import (
     Incident,
@@ -1564,7 +1563,7 @@ class IncidentOnHoldForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.incident = incident
 
-        min_dt = timezone.localtime(timezone.now() + timedelta(minutes=5))
+        min_dt = timezone.localtime(timezone.now() + timedelta(minutes=1))
         self.fields['on_hold_until'].widget.attrs['min'] = min_dt.strftime(
             '%Y-%m-%dT%H:%M'
         )
