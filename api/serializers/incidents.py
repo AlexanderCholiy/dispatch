@@ -7,7 +7,7 @@ from api.utils import conversion_utc_datetime
 from core.utils import timedelta_to_human_time
 from incidents.constants import POWER_ISSUE_TYPES
 from incidents.models import Incident
-from ts.models import BaseStationOperator, Region
+from ts.models import BaseStationOperator, Region, PilotProject
 from users.models import Roles
 
 
@@ -98,6 +98,8 @@ class IncidentReportSerializer(serializers.ModelSerializer):
     last_dispatch_comment_text = serializers.SerializerMethodField()
     last_dispatch_comment_datetime = serializers.SerializerMethodField()
 
+    active_pilot_contractor = serializers.SerializerMethodField()
+
     class Meta:
         model = Incident
         fields = (
@@ -164,6 +166,8 @@ class IncidentReportSerializer(serializers.ModelSerializer):
 
             'last_dispatch_comment_text',
             'last_dispatch_comment_datetime',
+
+            'active_pilot_contractor',
         )
 
     def get_last_status(self, obj: Incident):
@@ -394,6 +398,17 @@ class IncidentReportSerializer(serializers.ModelSerializer):
             text = text.replace('\n', ' ').replace('\r', '')
 
         return text
+
+    def _get_active_pilot(self, obj: Incident) -> PilotProject | None:
+        if not obj.pole:
+            return None
+        active_pilots = getattr(obj.pole, 'active_pilots', None)
+
+        return active_pilots[0] if active_pilots else None
+
+    def get_active_pilot_contractor(self, obj: Incident):
+        pilot = self._get_active_pilot(obj)
+        return pilot.contractor.contractor_name if pilot else None
 
 
 class StatisticReportSerializer(serializers.ModelSerializer):

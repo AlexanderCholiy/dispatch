@@ -2,7 +2,7 @@ from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.http import HttpResponse
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from api.constants import (
     ACTUAL_INCIDENTS_FILE,
     API_DATETIME_FORMAT,
-    ARCHIVE_INCIDENTS_DIR
+    ARCHIVE_INCIDENTS_DIR,
 )
 from api.filters import IncidentReportFilter
 from api.pagination import IncidentReportPagination
@@ -22,7 +22,7 @@ from api.serializers.incidents import IncidentReportSerializer
 from core.views import send_x_accel_file
 from incidents.annotations import annotate_sla_dispatch
 from incidents.models import Comment, Incident, IncidentStatusHistory
-from ts.models import PoleContractorEmail
+from ts.models import PilotProject, PoleContractorEmail
 from users.models import Roles
 
 
@@ -117,48 +117,7 @@ class IncidentReportViewSet(viewsets.ReadOnlyModelViewSet):
     5) Скачивание конкретного архива:
        GET /api/v1/reports/incidents/<filename>/
     """
-    queryset = Incident.objects.select_related(
-        'incident_type',
-        'incident_subtype',
-        'rvr_priority',
-        'pole',
-        'pole__avr_contractor',
-        'base_station',
-        'responsible_user',
-        'region_responsible_user',
-        'pole__region',
-        'pole__region__macroregion',
-        'vols',
-        'vols_contractor',
-    ).prefetch_related(
-        'base_station__operator',
-        'base_station__operator_contracts',
-        'statuses',
-        'categories',
-        Prefetch(
-            'pole__pole_emails',
-            queryset=PoleContractorEmail.objects.select_related(
-                'email', 'contractor'
-            ),
-        ),
-        Prefetch(
-            'status_history',
-            queryset=(
-                IncidentStatusHistory.objects
-                .select_related('status')
-                .order_by('insert_date', 'id')
-            ),
-            to_attr='prefetched_statuses'
-        ),
-        Prefetch(
-            'comments',
-            queryset=Comment.objects.filter(
-                author__role=Roles.DISPATCH.value
-            ).order_by('-created_at', '-id'),
-            to_attr='last_dispatch_comments'
-        ),
-    )
-    queryset = annotate_sla_dispatch(queryset)
+    queryset = Incident.objects.none()
 
     serializer_class = IncidentReportSerializer
     permission_classes = (permissions.AllowAny,)
@@ -172,6 +131,62 @@ class IncidentReportViewSet(viewsets.ReadOnlyModelViewSet):
 
     ordering_fields = ('incident_date', 'id')
     ordering = ('-incident_date', '-id')
+
+    def get_queryset(self):
+        today = timezone.localdate()
+
+        queryset = Incident.objects.select_related(
+            'incident_type',
+            'incident_subtype',
+            'rvr_priority',
+            'pole',
+            'pole__avr_contractor',
+            'base_station',
+            'responsible_user',
+            'region_responsible_user',
+            'pole__region',
+            'pole__region__macroregion',
+            'vols',
+            'vols_contractor',
+        ).prefetch_related(
+            'base_station__operator',
+            'base_station__operator_contracts',
+            'statuses',
+            'categories',
+            Prefetch(
+                'pole__pole_emails',
+                queryset=PoleContractorEmail.objects.select_related(
+                    'email', 'contractor'
+                ),
+            ),
+            Prefetch(
+                'pole__pilot_projects',
+                queryset=(
+                    PilotProject.objects
+                    .filter(start_date__lte=today)
+                    .filter(Q(end_date__isnull=True) | Q(end_date__gte=today))
+                    .select_related('contractor')
+                ),
+                to_attr='active_pilots',
+            ),
+            Prefetch(
+                'status_history',
+                queryset=(
+                    IncidentStatusHistory.objects
+                    .select_related('status')
+                    .order_by('insert_date', 'id')
+                ),
+                to_attr='prefetched_statuses'
+            ),
+            Prefetch(
+                'comments',
+                queryset=Comment.objects.filter(
+                    author__role=Roles.DISPATCH.value
+                ).order_by('-created_at', '-id'),
+                to_attr='last_dispatch_comments'
+            ),
+        )
+        return annotate_sla_dispatch(queryset)
 
     @action(detail=False, methods=['get'], url_path='csv-export')
     def csv_export(self, request: Request):
@@ -224,44 +239,19 @@ class IncidentReportViewSet(viewsets.ReadOnlyModelViewSet):
             if len(parts) >= 3 and parts[0] == 'archive':
                 try:
                     year = parts[1]
-                    quarter_part = parts[2]
-                    if quarter_part.startswith('Q'):
-                        quarter = quarter_part.replace('Q', '')
-                except (IndexError, ValueError):
+                    quarter = parts[2]
+                except IndexError:
                     pass
 
-            mtime_timestamp = file.stat().st_mtime
-            updated_at_dt = datetime.fromtimestamp(
-                mtime_timestamp, tz=timezone.get_current_timezone()
-            )
-
-            updated_at_str = updated_at_dt.strftime(API_DATETIME_FORMAT)
-
+            stat = file.stat()
             archives.append({
+                'filename': file.name,
                 'year': year,
                 'quarter': quarter,
-                'filename': file.name,
-                'url': (
-                    f'/api/v1/reports/incidents/{file.name}/'
-                ),
-                'size_bytes': file.stat().st_size,
-                'updated_at': updated_at_str,
+                'size_bytes': stat.st_size,
+                'updated_at': datetime.fromtimestamp(
+                    stat.st_mtime, tz=timezone.get_current_timezone()
+                ).strftime(API_DATETIME_FORMAT),
             })
 
         return Response({'archives': archives})
-
-    @action(
-        detail=False,
-        methods=['get'],
-        url_path=r'(?P<filename>.+\.csv)'
-    )
-    def download_archive(self, request: Request, filename: str):
-        """Скачивание конкретного архивного файла по имени."""
-        file_path = ARCHIVE_INCIDENTS_DIR / filename
-
-        if not file_path.exists():
-            return HttpResponse(
-                'Отчет не найден', status=HTTPStatus.NOT_FOUND
-            )
-
-        return send_x_accel_file(file_path)

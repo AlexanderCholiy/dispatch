@@ -1,7 +1,10 @@
 from django.db import models
+from django.db.models import Q
 
 from core.constants import MAX_LG_DESCRIPTION, MAX_ST_DESCRIPTION
 from emails.constants import MAX_EMAIL_LEN
+from django.utils import timezone
+from django.core.exceptions import ValidationError
 
 from .constants import (
     MAX_PHONE_LEN,
@@ -472,3 +475,107 @@ class Vols(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class PilotProject(models.Model):
+    """Пилотные проекты подрядчиков на опорах."""
+    pole = models.ForeignKey(
+        Pole,
+        on_delete=models.CASCADE,
+        related_name='pilot_projects',
+        verbose_name='Опора',
+        db_index=True,
+    )
+    contractor = models.ForeignKey(
+        AVRContractor,
+        on_delete=models.PROTECT,
+        related_name='pilot_projects',
+        verbose_name='Подрядчик',
+        db_index=True,
+    )
+    start_date = models.DateField(
+        verbose_name='Дата начала пилота',
+        db_index=True,
+    )
+    end_date = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name='Дата завершения пилота',
+        help_text='Если не заполнено — пилот действует по текущий момент',
+        db_index=True,
+    )
+
+    class Meta:
+        verbose_name = 'пилотный проект'
+        verbose_name_plural = 'Пилотные проекты'
+        ordering = ['-start_date', '-id']
+        constraints = [
+            # 1. Уникальность пары: опора + подрядчик
+            models.UniqueConstraint(
+                fields=['pole', 'contractor'],
+                name='unique_pole_contractor_pilot',
+            ),
+            # 2. На одной опоре не может быть двух пилотов с одинаковой датой
+            # начала
+            models.UniqueConstraint(
+                fields=['pole', 'start_date'],
+                name='unique_pole_pilot_start_date',
+            ),
+            # 3. На одной опоре не может быть двух пилотов с одинаковой датой
+            # завершения
+            models.UniqueConstraint(
+                fields=['pole', 'end_date'],
+                condition=Q(end_date__isnull=False),
+                name='unique_pole_pilot_end_date',
+            ),
+            # 4. На одной опоре не может быть двух бессрочных (активных)
+            # пилотов одновременно
+            models.UniqueConstraint(
+                fields=['pole'],
+                condition=Q(end_date__isnull=True),
+                name='unique_active_pilot_per_pole',
+            ),
+            # 5. Дата завершения не может быть раньше даты начала
+            models.CheckConstraint(
+                check=(
+                    Q(end_date__isnull=True)
+                    | Q(end_date__gte=models.F('start_date'))
+                ),
+                name='pilot_end_date_after_start_date',
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+
+        if (
+            self.end_date is not None
+            and self.start_date
+            and self.end_date < self.start_date
+        ):
+            raise ValidationError({
+                'end_date': (
+                    'Дата завершения пилота не может быть раньше даты начала.'
+                )
+            })
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        end = self.end_date.strftime('%d.%m.%Y') if self.end_date else 'н.в.'
+        return (
+            f'{self.pole.pole} — {self.contractor.contractor_name} '
+            f'({self.start_date:%d.%m.%Y} - {end})'
+        )
+
+    @property
+    def is_active(self) -> bool:
+        """Проверяет, актуален ли пилот на текущую дату."""
+        today = timezone.localdate()
+        if self.start_date > today:
+            return False
+        if self.end_date is not None and self.end_date < today:
+            return False
+        return True

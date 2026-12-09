@@ -27,6 +27,7 @@ POLES_FILE = os.path.join(TS_DATA_DIR, 'poles.json')
 BASE_STATIONS_FILE = os.path.join(TS_DATA_DIR, 'base_stations.json')
 AVR_FILE = os.path.join(TS_DATA_DIR, 'avr.json')
 RVR_FILE = os.path.join(TS_DATA_DIR, 'rvr.json')
+PILOT_FILE = Path(TS_DATA_DIR) / 'pilot_projects.xlsx'
 
 TS_POLES_TL_URL = os.getenv('TS_POLES_TL_URL')
 TS_AVR_REPORT_URL = os.getenv('TS_AVR_REPORT_URL')

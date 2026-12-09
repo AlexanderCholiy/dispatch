@@ -25,6 +25,7 @@ from .models import (
     Region,
     Vols,
     VolsContractor,
+    PilotProject,
 )
 
 admin.site.empty_value_display = EMPTY_VALUE
@@ -229,3 +230,12 @@ class VolsAdmin(admin.ModelAdmin):
     list_select_related = ('contractor',)
     inlines = [BaseStationVolsInline]
     exclude = ('base_stations',)
+
+
+@admin.register(PilotProject)
+class PilotProjectAdmin(admin.ModelAdmin):
+    list_display = ('pole', 'contractor', 'start_date', 'end_date')
+    list_filter = ('contractor', 'start_date', 'end_date')
+    search_fields = ('pole__pole', 'contractor__contractor_name')
+    list_select_related = ('pole', 'contractor')
+    raw_id_fields = ('pole',)
