@@ -1,0 +1,83 @@
+{# Плоский список писем из email_three: тема, вложения, мета-строка #}
+
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/incidents/includes/email_attachments.css' %}">
+{% endblock %}
+
+<div class="card-body">
+  <div class="att-flat-list">
+
+    {% if emails_with_attachments %}
+      {% for email in emails_with_attachments %}
+        <div class="att-flat-item"
+             id="email-{{ email.id }}"
+             data-folder="{{ email.folder.name }}">
+
+          {# ---------- 1. Тема ---------- #}
+          <div class="att-flat-subject">
+            {% if email.email_subject %}
+              <strong class="copy-text" data-text="{{ email.email_subject }}">
+                {{ email.email_subject }}
+              </strong>
+            {% else %}
+              <strong>Без темы</strong>
+            {% endif %}
+          </div>
+
+          {# ---------- 2. Вложения (в ряд, слева направо) ---------- #}
+          <div class="att-flat-attachments-body">
+            <ul class="att-flat-attachments-list">
+              {% for att in email.email_attachments.all %}
+                {% include "emails/includes/attachment_item.html" with att=att %}
+              {% endfor %}
+              {% for att in email.email_intext_attachments.all %}
+                {% include "emails/includes/attachment_item.html" with att=att %}
+              {% endfor %}
+            </ul>
+          </div>
+
+          {# ---------- 3. Нижняя строка: мета слева, кнопка справа ---------- #}
+          <div class="att-flat-footer">
+
+            <div class="att-flat-meta-line">
+              <span class="att-flat-from">
+                <strong>От:</strong>
+                <span class="copy-text" data-text="{{ email.email_from }}">
+                  {{ email.email_from|truncatechars:32 }}
+                </span>
+              </span>
+
+              <span class="att-flat-date">
+                <strong>Отправлено:</strong>
+                {{ email.email_date|date:"d.m.Y H:i" }}
+              </span>
+
+              <span class="att-flat-meta-id">
+                <strong>ID письма:</strong>
+                <a class="att-email-link"
+                   href="{% url 'emails:email_detail' email.id %}">
+                  {{ email.id }}
+                </a>
+              </span>
+            </div>
+
+            <a href="{% url 'emails:download_email_attachments' email.id %}"
+               class="att-flat-download-all btn-download-all">
+              Скачать файлы
+            </a>
+
+          </div>
+
+        </div>
+      {% endfor %}
+
+    {% else %}
+      <div class="att-flat-empty">
+        <p>Письма с вложениями не найдены</p>
+      </div>
+    {% endif %}
+
+  </div>
+</div>

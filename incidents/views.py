@@ -61,7 +61,10 @@ from emails.services.get_previous_email_body import get_previous_email_body
 from emails.tasks import send_incident_email_task
 from incidents.constants import VOLS_DEFAULT_PARTICIPANTS
 from incidents.permissions import can_manage_incident
-from incidents.services import get_incident_stage_summary
+from incidents.services import (
+    get_emails_with_attachments,
+    get_incident_stage_summary,
+)
 from incidents.services.get_incident_auto_close_ttl import (
     get_incident_auto_close_ttl,
 )
@@ -1297,6 +1300,10 @@ def incident_detail(request: HttpRequest, incident_id: int) -> HttpResponse:
                 get_incident_stage_summary(target_incident)
             )
 
+            emails_with_attachments = get_emails_with_attachments(
+                new_email_tree
+            )
+
             context = {
                 'incident': target_incident,
                 'source_incident': incident,
@@ -1312,6 +1319,7 @@ def incident_detail(request: HttpRequest, incident_id: int) -> HttpResponse:
                 'planned_works_total': planned_works_total,
                 'incident_similarity': incident_similarity,
                 'stage_panel_links': stage_panel_links,
+                'emails_with_attachments': emails_with_attachments,
             }
             return render(request, template_name, context)
 
@@ -1491,6 +1499,8 @@ def incident_detail(request: HttpRequest, incident_id: int) -> HttpResponse:
         get_incident_stage_summary(incident)
     )
 
+    emails_with_attachments = get_emails_with_attachments(email_three)
+
     context = {
         'incident': incident,
         'email_three': email_three,
@@ -1508,6 +1518,7 @@ def incident_detail(request: HttpRequest, incident_id: int) -> HttpResponse:
         'planned_works_total': planned_works_total,
         'incident_similarity': incident_similarity,
         'stage_panel_links': stage_panel_links,
+        'emails_with_attachments': emails_with_attachments,
     }
 
     return render(request, template_name, context)

@@ -55,3 +55,12 @@
   cursor: pointer;
   transition: all var(--transition-value);
 }
+
+.card-body .incident-meta-sla {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.card-body .incident-meta-sla .sla-group > * {
+    width: 100%;
+    box-sizing: border-box;
+}

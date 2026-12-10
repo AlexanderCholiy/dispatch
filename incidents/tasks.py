@@ -1,6 +1,7 @@
 from typing import Optional
 
 from celery import shared_task
+from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
@@ -240,71 +241,75 @@ def wake_up_incident_from_hold(self, incident_id: int):
             .order_by('-insert_date', '-id')
         )
 
-        incident = (
-            Incident.objects
-            .prefetch_related(
-                'categories',
-                Prefetch(
-                    'status_history',
-                    queryset=status_history_qs,
-                    to_attr='prefetched_status_history',
-                ),
-            )
-            .get(pk=incident_id)
-        )
-
-        if not incident.on_hold_until or incident.is_incident_finish:
-            return
-
-        now = timezone.now()
-        # Если диспетчер перенес отсрочку на более позднее время — старый
-        # таймер игнорируем
-        if now < incident.on_hold_until:
-            celery_logger.debug(
-                f'Инцидент {incident}: время отсрочки перенесено на '
-                f'{incident.on_hold_until}. Пропуск.'
-            )
-            return
-
-        last_status: IncidentStatus | None = (
-            incident.prefetched_status_history[0].status
-            if incident.prefetched_status_history
-            else None
-        )
-
-        hold_time = timezone.localtime(incident.on_hold_until)
-        formatted_time = hold_time.strftime(DATETIME_FORMAT)
-        comment_text = (
-            f'Истек срок отсрочки ({formatted_time}). '
-            'Инцидент возвращен в работу.'
-        )
-
-        incident.was_read = False
-        incident.on_hold_until = None
-
-        if last_status and last_status.name == ON_HOLD_STATUS_NAME:
-            wait_status, _ = IncidentStatus.objects.get_or_create(
-                name=WAIT_ACCEPTANCE_STATUS_NAME
-            )
-            incident.statuses.add(wait_status)
-
-            category_names = {c.name for c in incident.categories.all()}
-
-            IncidentStatusHistory.objects.create(
-                incident=incident,
-                status=wait_status,
-                comments=comment_text,
-                is_avr_category=AVR_CATEGORY in category_names,
-                is_rvr_category=RVR_CATEGORY in category_names,
-                is_dgu_category=DGU_CATEGORY in category_names,
-                is_eks_category=EKS_CATEGORY in category_names,
+        with transaction.atomic():
+            incident = (
+                Incident.objects
+                .select_for_update()
+                .prefetch_related(
+                    'categories',
+                    Prefetch(
+                        'status_history',
+                        queryset=status_history_qs,
+                        to_attr='prefetched_status_history',
+                    ),
+                )
+                .get(pk=incident_id)
             )
 
-        incident.save(
-            update_fields=['was_read', 'on_hold_until', 'update_date']
-        )
+            # Если другая задача уже успела обработать инцидент — выходим
+            if not incident.on_hold_until or incident.is_incident_finish:
+                celery_logger.debug(
+                    f'Инцидент {incident}: отсрочка уже снята или инцидент '
+                    'завершен. Пропуск.'
+                )
+                return
 
-        celery_logger.debug(f'Инцидент {incident}: {comment_text}')
+            now = timezone.now()
+            if now < incident.on_hold_until:
+                celery_logger.debug(
+                    f'Инцидент {incident}: время отсрочки перенесено на '
+                    f'{incident.on_hold_until}. Пропуск.'
+                )
+                return
+
+            last_status: IncidentStatus | None = (
+                incident.prefetched_status_history[0].status
+                if incident.prefetched_status_history
+                else None
+            )
+
+            hold_time = timezone.localtime(incident.on_hold_until)
+            formatted_time = hold_time.strftime(DATETIME_FORMAT)
+            comment_text = (
+                f'Истек срок отсрочки ({formatted_time}). '
+                'Инцидент возвращен в работу.'
+            )
+
+            incident.was_read = False
+            incident.on_hold_until = None
+
+            if last_status and last_status.name == ON_HOLD_STATUS_NAME:
+                wait_status, _ = IncidentStatus.objects.get_or_create(
+                    name=WAIT_ACCEPTANCE_STATUS_NAME
+                )
+
+                category_names = {c.name for c in incident.categories.all()}
+
+                IncidentStatusHistory.objects.create(
+                    incident=incident,
+                    status=wait_status,
+                    comments=comment_text,
+                    is_avr_category=AVR_CATEGORY in category_names,
+                    is_rvr_category=RVR_CATEGORY in category_names,
+                    is_dgu_category=DGU_CATEGORY in category_names,
+                    is_eks_category=EKS_CATEGORY in category_names,
+                )
+
+            incident.save(
+                update_fields=['was_read', 'on_hold_until', 'update_date']
+            )
+
+            celery_logger.debug(f'Инцидент {incident}: {comment_text}')
 
     except Incident.DoesNotExist:
         celery_logger.error(f'Инцидент ID: {incident_id} не найден.')

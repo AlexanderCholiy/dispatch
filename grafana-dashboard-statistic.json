@@ -5,8 +5,8 @@
     "name": "adbz9m5",
     "namespace": "default",
     "uid": "a08e97a3-829b-4cc4-a616-d3aca5616791",
-    "resourceVersion": "1789114396843005",
-    "generation": 1240,
+    "resourceVersion": "1796828215579998",
+    "generation": 1257,
     "creationTimestamp": "2026-05-05T10:48:24Z",
     "labels": {
       "grafana.app/deprecatedInternalID": "2477154384912384"
@@ -16,7 +16,7 @@
       "grafana.app/folder": "bfl50ueq6xmv4e",
       "grafana.app/saved-from-ui": "Grafana v13.0.1 (a100054f)",
       "grafana.app/updatedBy": "user:efl1z88m79kowf",
-      "grafana.app/updatedTimestamp": "2026-09-11T08:13:16Z",
+      "grafana.app/updatedTimestamp": "2026-12-09T14:56:55Z",
       "grafana.app/folderTitle": "Public Dashboards",
       "grafana.app/folderUrl": "/grafana/dashboards/f/bfl50ueq6xmv4e/public-dashboards"
     }
@@ -119,7 +119,8 @@
                   "spec": {
                     "options": {
                       "degree": 3,
-                      "modelType": "polynomial",
+                      "modelType": "linear",
+                      "predictionCount": 100,
                       "xFieldName": "Time",
                       "yFieldName": "По России"
                     }
@@ -299,7 +300,8 @@
                   {
                     "matcher": {
                       "id": "byName",
-                      "options": "Кубическая полиномиальная регрессия По России"
+                      "scope": "series",
+                      "options": "Линейная регрессия По России"
                     },
                     "properties": [
                       {
@@ -1806,6 +1808,47 @@
                         "value": {
                           "fixedColor": "red",
                           "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Просрочен (открыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "__systemRef": "hideSeriesFrom",
+                    "matcher": {
+                      "id": "byNames",
+                      "options": {
+                        "mode": "exclude",
+                        "names": [
+                          "count",
+                          "Просрочен (закрыт)",
+                          "Просрочен (открыт)"
+                        ],
+                        "prefix": "All except:",
+                        "readOnly": true
+                      }
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.hideFrom",
+                        "value": {
+                          "legend": false,
+                          "tooltip": true,
+                          "viz": true
                         }
                       }
                     ]
@@ -11428,7 +11471,7 @@
         "spec": {
           "id": 60,
           "title": "",
-          "description": "",
+          "description": "Учитываются только закрытые инциденты.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -11449,7 +11492,7 @@
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT\r\n  -- 1. Форматированное среднее время жизни\r\n  CASE\r\n    WHEN AVG(\r\n      EXTRACT(\r\n        EPOCH\r\n        FROM\r\n          COALESCE(incident_finish_date, NOW()) - incident_date\r\n      )\r\n    ) >= 86400 THEN CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              COALESCE(incident_finish_date, NOW()) - incident_date\r\n          )\r\n        ) / 86400\r\n      ) :: text || 'д ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                COALESCE(incident_finish_date, NOW()) - incident_date\r\n            )\r\n          ) :: numeric % 86400\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                COALESCE(incident_finish_date, NOW()) - incident_date\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n    ELSE CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              COALESCE(incident_finish_date, NOW()) - incident_date\r\n          )\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                COALESCE(incident_finish_date, NOW()) - incident_date\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n  END AS avg_life_time_fmt,\r\n  -- 2. Форматированное среднее время до первой реакции\r\n  CASE\r\n    WHEN AVG(\r\n      EXTRACT(\r\n        EPOCH\r\n        FROM\r\n          (\r\n            LEAST(\r\n              avr_start_date,\r\n              rvr_start_date,\r\n              dgu_start_date,\r\n              eks_start_date\r\n            ) - incident_date\r\n          )\r\n      )\r\n    ) >= 86400 THEN CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (\r\n                LEAST(\r\n                  avr_start_date,\r\n                  rvr_start_date,\r\n                  dgu_start_date,\r\n                  eks_start_date\r\n                ) - incident_date\r\n              )\r\n          )\r\n        ) / 86400\r\n      ) :: text || 'д ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  LEAST(\r\n                    avr_start_date,\r\n                    rvr_start_date,\r\n                    dgu_start_date,\r\n                    eks_start_date\r\n                  ) - incident_date\r\n                )\r\n            )\r\n          ) :: numeric % 86400\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  LEAST(\r\n                    avr_start_date,\r\n                    rvr_start_date,\r\n                    dgu_start_date,\r\n                    eks_start_date\r\n                  ) - incident_date\r\n                )\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n    ELSE CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (\r\n                LEAST(\r\n                  avr_start_date,\r\n                  rvr_start_date,\r\n                  dgu_start_date,\r\n                  eks_start_date\r\n                ) - incident_date\r\n              )\r\n          )\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  LEAST(\r\n                    avr_start_date,\r\n                    rvr_start_date,\r\n                    dgu_start_date,\r\n                    eks_start_date\r\n                  ) - incident_date\r\n                )\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n  END AS avg_reaction_time_fmt,\r\n  -- 3. Форматированное среднее время от окончания работ до закрытия\r\n  CASE\r\n    WHEN AVG(\r\n      EXTRACT(\r\n        EPOCH\r\n        FROM\r\n          (\r\n            incident_finish_date - GREATEST(\r\n              avr_end_date,\r\n              rvr_end_date,\r\n              dgu_end_date,\r\n              eks_end_date\r\n            )\r\n          )\r\n      )\r\n    ) >= 86400 THEN CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (\r\n                incident_finish_date - GREATEST(\r\n                  avr_end_date,\r\n                  rvr_end_date,\r\n                  dgu_end_date,\r\n                  eks_end_date\r\n                )\r\n              )\r\n          )\r\n        ) / 86400\r\n      ) :: text || 'д ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  incident_finish_date - GREATEST(\r\n                    avr_end_date,\r\n                    rvr_end_date,\r\n                    dgu_end_date,\r\n                    eks_end_date\r\n                  )\r\n                )\r\n            )\r\n          ) :: numeric % 86400\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  incident_finish_date - GREATEST(\r\n                    avr_end_date,\r\n                    rvr_end_date,\r\n                    dgu_end_date,\r\n                    eks_end_date\r\n                  )\r\n                )\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n    ELSE CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (\r\n                incident_finish_date - GREATEST(\r\n                  avr_end_date,\r\n                  rvr_end_date,\r\n                  dgu_end_date,\r\n                  eks_end_date\r\n                )\r\n              )\r\n          )\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  incident_finish_date - GREATEST(\r\n                    avr_end_date,\r\n                    rvr_end_date,\r\n                    dgu_end_date,\r\n                    eks_end_date\r\n                  )\r\n                )\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n  END AS avg_cleanup_time_fmt\r\nFROM\r\n  incidents_incident AS i\r\n  LEFT JOIN ts_pole AS p ON i.pole_id = p.id\r\n  LEFT JOIN ts_region AS r ON p.region_id = r.id\r\n  LEFT JOIN ts_macroregion AS m ON r.macroregion_id = m.id\r\n  LEFT JOIN ts_basestation AS b ON i.base_station_id = b.id\r\n  LEFT JOIN ts_basestation_operator AS bs_op ON b.id = bs_op.basestation_id\r\n  LEFT JOIN ts_basestationoperator AS op ON bs_op.basestationoperator_id = op.id\r\nWHERE\r\n  $__timeFilter(i.incident_date)\r\n  AND (\r\n    $macroregion = 0\r\n    OR m.id IN ($macroregion)\r\n  )\r\n  AND (\r\n    $avr_contractor = 0\r\n    OR p.avr_contractor_id IN ($avr_contractor)\r\n  )\r\n  AND (\r\n    '${region_manager}' = '0'\r\n    OR r.responsible_manager = '${region_manager}'\r\n  )\r\n  AND (\r\n    $dispatch = 0\r\n    OR i.responsible_user_id IN ($dispatch)\r\n  )\r\n  AND (\r\n    '${operator_group}' = '0'\r\n    OR op.operator_group = '${operator_group}'\r\n  )\r\n  AND (\r\n      ( '${min_incident_ttl}' = '0' OR \r\n        (CASE WHEN i.incident_finish_date IS NOT NULL THEN EXTRACT(EPOCH FROM (i.incident_finish_date - i.incident_date)) ELSE EXTRACT(EPOCH FROM (NOW() - i.incident_date)) END) >= ${min_incident_ttl} )\r\n  )\r\n  AND (\r\n      ( '${max_incident_ttl}' = '0' OR \r\n        (CASE WHEN i.incident_finish_date IS NOT NULL THEN EXTRACT(EPOCH FROM (i.incident_finish_date - i.incident_date)) ELSE EXTRACT(EPOCH FROM (NOW() - i.incident_date)) END) <= ${max_incident_ttl} )\r\n  )\r\n  AND (\r\n      (-1 IN ($incident_type) AND (incident_type_id IS NULL OR incident_type_id IN ($incident_type)))\r\n      OR 0 IN ($incident_type)\r\n      OR incident_type_id IN ($incident_type)\r\n  )\r\n  AND (\r\n      (-1 IN ($incident_subtype) AND (incident_subtype_id IS NULL OR incident_subtype_id IN ($incident_subtype)))\r\n      OR 0 IN ($incident_subtype)\r\n      OR incident_subtype_id IN ($incident_subtype)\r\n  )\r\n  AND (\r\n    (\r\n      -1 IN ($rvr_priority)\r\n      AND (\r\n        rvr_priority_id IS NULL\r\n        OR rvr_priority_id IN ($rvr_priority)\r\n      )\r\n    )\r\n    OR 0 IN ($rvr_priority)\r\n    OR rvr_priority_id IN ($rvr_priority)\r\n  )\r\n  AND ('0' = '$pole' OR p.pole LIKE TRIM('$pole') || '%')",
+                        "rawSql": "SELECT\r\n  -- 1. Форматированное среднее время жизни\r\n  CASE\r\n    WHEN AVG(\r\n      EXTRACT(\r\n        EPOCH\r\n        FROM\r\n          COALESCE(incident_finish_date, NOW()) - incident_date\r\n      )\r\n    ) >= 86400 THEN CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              COALESCE(incident_finish_date, NOW()) - incident_date\r\n          )\r\n        ) / 86400\r\n      ) :: text || 'д ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                COALESCE(incident_finish_date, NOW()) - incident_date\r\n            )\r\n          ) :: numeric % 86400\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                COALESCE(incident_finish_date, NOW()) - incident_date\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n    ELSE CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              COALESCE(incident_finish_date, NOW()) - incident_date\r\n          )\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                COALESCE(incident_finish_date, NOW()) - incident_date\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n  END AS avg_life_time_fmt,\r\n  -- 2. Форматированное среднее время до первой реакции\r\n  CASE\r\n    WHEN AVG(\r\n      EXTRACT(\r\n        EPOCH\r\n        FROM\r\n          (\r\n            LEAST(\r\n              avr_start_date,\r\n              rvr_start_date,\r\n              dgu_start_date,\r\n              eks_start_date\r\n            ) - incident_date\r\n          )\r\n      )\r\n    ) >= 86400 THEN CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (\r\n                LEAST(\r\n                  avr_start_date,\r\n                  rvr_start_date,\r\n                  dgu_start_date,\r\n                  eks_start_date\r\n                ) - incident_date\r\n              )\r\n          )\r\n        ) / 86400\r\n      ) :: text || 'д ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  LEAST(\r\n                    avr_start_date,\r\n                    rvr_start_date,\r\n                    dgu_start_date,\r\n                    eks_start_date\r\n                  ) - incident_date\r\n                )\r\n            )\r\n          ) :: numeric % 86400\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  LEAST(\r\n                    avr_start_date,\r\n                    rvr_start_date,\r\n                    dgu_start_date,\r\n                    eks_start_date\r\n                  ) - incident_date\r\n                )\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n    ELSE CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (\r\n                LEAST(\r\n                  avr_start_date,\r\n                  rvr_start_date,\r\n                  dgu_start_date,\r\n                  eks_start_date\r\n                ) - incident_date\r\n              )\r\n          )\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  LEAST(\r\n                    avr_start_date,\r\n                    rvr_start_date,\r\n                    dgu_start_date,\r\n                    eks_start_date\r\n                  ) - incident_date\r\n                )\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n  END AS avg_reaction_time_fmt,\r\n  -- 3. Форматированное среднее время от окончания работ до закрытия\r\n  CASE\r\n    WHEN AVG(\r\n      EXTRACT(\r\n        EPOCH\r\n        FROM\r\n          (\r\n            incident_finish_date - GREATEST(\r\n              avr_end_date,\r\n              rvr_end_date,\r\n              dgu_end_date,\r\n              eks_end_date\r\n            )\r\n          )\r\n      )\r\n    ) >= 86400 THEN CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (\r\n                incident_finish_date - GREATEST(\r\n                  avr_end_date,\r\n                  rvr_end_date,\r\n                  dgu_end_date,\r\n                  eks_end_date\r\n                )\r\n              )\r\n          )\r\n        ) / 86400\r\n      ) :: text || 'д ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  incident_finish_date - GREATEST(\r\n                    avr_end_date,\r\n                    rvr_end_date,\r\n                    dgu_end_date,\r\n                    eks_end_date\r\n                  )\r\n                )\r\n            )\r\n          ) :: numeric % 86400\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  incident_finish_date - GREATEST(\r\n                    avr_end_date,\r\n                    rvr_end_date,\r\n                    dgu_end_date,\r\n                    eks_end_date\r\n                  )\r\n                )\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n    ELSE CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (\r\n                incident_finish_date - GREATEST(\r\n                  avr_end_date,\r\n                  rvr_end_date,\r\n                  dgu_end_date,\r\n                  eks_end_date\r\n                )\r\n              )\r\n          )\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  incident_finish_date - GREATEST(\r\n                    avr_end_date,\r\n                    rvr_end_date,\r\n                    dgu_end_date,\r\n                    eks_end_date\r\n                  )\r\n                )\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n  END AS avg_cleanup_time_fmt,\r\n  -- 4. Фактическое время решения (от начала работ до закрытия)\r\n  CASE\r\n    WHEN AVG(\r\n      EXTRACT(\r\n        EPOCH\r\n        FROM\r\n          (\r\n            GREATEST(\r\n              avr_end_date,\r\n              rvr_end_date,\r\n              dgu_end_date,\r\n              eks_end_date\r\n            ) - LEAST(\r\n              avr_start_date,\r\n              rvr_start_date,\r\n              dgu_start_date,\r\n              eks_start_date\r\n            )\r\n          )\r\n      )\r\n    ) >= 86400 THEN CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (\r\n                GREATEST(\r\n                  avr_end_date,\r\n                  rvr_end_date,\r\n                  dgu_end_date,\r\n                  eks_end_date\r\n                ) - LEAST(\r\n                  avr_start_date,\r\n                  rvr_start_date,\r\n                  dgu_start_date,\r\n                  eks_start_date\r\n                )\r\n              )\r\n          )\r\n        ) / 86400\r\n      ) :: text || 'д ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  GREATEST(\r\n                    avr_end_date,\r\n                    rvr_end_date,\r\n                    dgu_end_date,\r\n                    eks_end_date\r\n                  ) - LEAST(\r\n                    avr_start_date,\r\n                    rvr_start_date,\r\n                    dgu_start_date,\r\n                    eks_start_date\r\n                  )\r\n                )\r\n            )\r\n          ) :: numeric % 86400\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  GREATEST(\r\n                    avr_end_date,\r\n                    rvr_end_date,\r\n                    dgu_end_date,\r\n                    eks_end_date\r\n                  ) - LEAST(\r\n                    avr_start_date,\r\n                    rvr_start_date,\r\n                    dgu_start_date,\r\n                    eks_start_date\r\n                  )\r\n                )\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n    ELSE CONCAT(\r\n      FLOOR(\r\n        AVG(\r\n          EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (\r\n                GREATEST(\r\n                  avr_end_date,\r\n                  rvr_end_date,\r\n                  dgu_end_date,\r\n                  eks_end_date\r\n                ) - LEAST(\r\n                  avr_start_date,\r\n                  rvr_start_date,\r\n                  dgu_start_date,\r\n                  eks_start_date\r\n                )\r\n              )\r\n          )\r\n        ) / 3600\r\n      ) :: text || 'ч ',\r\n      FLOOR(\r\n        (\r\n          AVG(\r\n            EXTRACT(\r\n              EPOCH\r\n              FROM\r\n                (\r\n                  GREATEST(\r\n                    avr_end_date,\r\n                    rvr_end_date,\r\n                    dgu_end_date,\r\n                    eks_end_date\r\n                  ) - LEAST(\r\n                    avr_start_date,\r\n                    rvr_start_date,\r\n                    dgu_start_date,\r\n                    eks_start_date\r\n                  )\r\n                )\r\n            )\r\n          ) :: numeric % 3600\r\n        ) / 60\r\n      ) :: text || 'м'\r\n    )\r\n  END AS avg_resolution_time_fmt\r\nFROM\r\n  incidents_incident AS i\r\n  LEFT JOIN ts_pole AS p ON i.pole_id = p.id\r\n  LEFT JOIN ts_region AS r ON p.region_id = r.id\r\n  LEFT JOIN ts_macroregion AS m ON r.macroregion_id = m.id\r\n  LEFT JOIN ts_basestation AS b ON i.base_station_id = b.id\r\n  LEFT JOIN ts_basestation_operator AS bs_op ON b.id = bs_op.basestation_id\r\n  LEFT JOIN ts_basestationoperator AS op ON bs_op.basestationoperator_id = op.id\r\nWHERE\r\n  $__timeFilter(i.incident_date)\r\n  AND i.is_incident_finish = True\r\n  AND (\r\n    $macroregion = 0\r\n    OR m.id IN ($macroregion)\r\n  )\r\n  AND (\r\n    $avr_contractor = 0\r\n    OR p.avr_contractor_id IN ($avr_contractor)\r\n  )\r\n  AND (\r\n    '${region_manager}' = '0'\r\n    OR r.responsible_manager = '${region_manager}'\r\n  )\r\n  AND (\r\n    $dispatch = 0\r\n    OR i.responsible_user_id IN ($dispatch)\r\n  )\r\n  AND (\r\n    '${operator_group}' = '0'\r\n    OR op.operator_group = '${operator_group}'\r\n  )\r\n  AND (\r\n    (\r\n      '${min_incident_ttl}' = '0'\r\n      OR (\r\n        CASE\r\n          WHEN i.incident_finish_date IS NOT NULL THEN EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (i.incident_finish_date - i.incident_date)\r\n          )\r\n          ELSE EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (NOW() - i.incident_date)\r\n          )\r\n        END\r\n      ) >= ${min_incident_ttl}\r\n    )\r\n  )\r\n  AND (\r\n    (\r\n      '${max_incident_ttl}' = '0'\r\n      OR (\r\n        CASE\r\n          WHEN i.incident_finish_date IS NOT NULL THEN EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (i.incident_finish_date - i.incident_date)\r\n          )\r\n          ELSE EXTRACT(\r\n            EPOCH\r\n            FROM\r\n              (NOW() - i.incident_date)\r\n          )\r\n        END\r\n      ) <= ${max_incident_ttl}\r\n    )\r\n  )\r\n  AND (\r\n    (\r\n      -1 IN ($incident_type)\r\n      AND (\r\n        incident_type_id IS NULL\r\n        OR incident_type_id IN ($incident_type)\r\n      )\r\n    )\r\n    OR 0 IN ($incident_type)\r\n    OR incident_type_id IN ($incident_type)\r\n  )\r\n  AND (\r\n    (\r\n      -1 IN ($incident_subtype)\r\n      AND (\r\n        incident_subtype_id IS NULL\r\n        OR incident_subtype_id IN ($incident_subtype)\r\n      )\r\n    )\r\n    OR 0 IN ($incident_subtype)\r\n    OR incident_subtype_id IN ($incident_subtype)\r\n  )\r\n  AND (\r\n    (\r\n      -1 IN ($rvr_priority)\r\n      AND (\r\n        rvr_priority_id IS NULL\r\n        OR rvr_priority_id IN ($rvr_priority)\r\n      )\r\n    )\r\n    OR 0 IN ($rvr_priority)\r\n    OR rvr_priority_id IN ($rvr_priority)\r\n  )\r\n  AND (\r\n    '0' = '$pole'\r\n    OR p.pole LIKE TRIM('$pole') || '%'\r\n  )",
                         "sql": {
                           "columns": [
                             {
@@ -11573,6 +11616,26 @@
                         "id": "color",
                         "value": {
                           "fixedColor": "green",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "scope": "series",
+                      "options": "avg_resolution_time_fmt"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "TTL решения"
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "red",
                           "mode": "fixed"
                         }
                       }
@@ -14231,6 +14294,186 @@
           }
         }
       },
+      "panel-79": {
+        "kind": "Panel",
+        "spec": {
+          "id": 79,
+          "title": "Информирование",
+          "description": "Распределение инцидентов категории АВР на этапе «Информирование» по соблюдению сроков SLA.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "grafana-postgresql-datasource",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "ffl50zkmfecxse"
+                      },
+                      "spec": {
+                        "dataset": "dispatch",
+                        "editorMode": "code",
+                        "format": "table",
+                        "rawQuery": true,
+                        "rawSql": "-- Grafana: Time series / Table. Переменные как в исходном запросе.\r\nWITH stage_sla AS (\r\n  SELECT DISTINCT ON (st.id)\r\n    st.id                          AS stage_time_id,\r\n    i.id                           AS incident_id,\r\n    s.name                         AS stage_name,\r\n    CASE\r\n      WHEN st.end_date IS NOT NULL THEN\r\n        CASE\r\n          WHEN st.end_date > (st.start_date + (sr.sla_deadline_minutes || ' minutes')::interval)\r\n            THEN 'Просрочен (закрыт)'\r\n          ELSE 'Закрыто вовремя'\r\n        END\r\n      ELSE\r\n        CASE\r\n          WHEN EXTRACT(EPOCH FROM ((st.start_date + (sr.sla_deadline_minutes || ' minutes')::interval) - NOW())) < 0\r\n            THEN 'Просрочен (открыт)'\r\n          WHEN EXTRACT(EPOCH FROM ((st.start_date + (sr.sla_deadline_minutes || ' minutes')::interval) - NOW())) <= 3600\r\n            THEN 'Менее часа'\r\n          ELSE 'В работе'\r\n        END\r\n    END AS sla_status\r\n  FROM incidents_incidentstagetime AS st\r\n    JOIN incidents_incidentstage AS s   ON st.stage_id = s.id\r\n    JOIN incidents_incidentcategory AS c ON s.category_id = c.id\r\n    JOIN incidents_incident AS i        ON st.incident_id = i.id\r\n    LEFT JOIN ts_pole AS p              ON i.pole_id = p.id\r\n    LEFT JOIN ts_region AS r            ON p.region_id = r.id\r\n    LEFT JOIN ts_macroregion AS m       ON r.macroregion_id = m.id\r\n    LEFT JOIN ts_basestation AS b       ON i.base_station_id = b.id\r\n    LEFT JOIN ts_basestation_operator AS bs_op ON b.id = bs_op.basestation_id\r\n    LEFT JOIN ts_basestationoperator AS op     ON bs_op.basestationoperator_id = op.id\r\n    -- SLA этапа по региону опоры инцидента:\r\n    JOIN incidents_incidentstageregionsla AS sr\r\n      ON sr.stage_id = st.stage_id\r\n     AND sr.region_id = p.region_id\r\n  WHERE\r\n    $__timeFilter(i.incident_date)\r\n    AND s.is_active\r\n    AND c.name = 'АВР'             -- только категория АВР\r\n    AND s.name = 'Информирование'\r\n    AND sr.sla_deadline_minutes IS NOT NULL\r\n    AND st.start_date IS NOT NULL\r\n    AND ($macroregion = 0 OR m.id IN ($macroregion))\r\n    AND ($avr_contractor = 0 OR p.avr_contractor_id IN ($avr_contractor))\r\n    AND ('${region_manager}' = '0' OR r.responsible_manager = '${region_manager}')\r\n    AND ($dispatch = 0 OR i.responsible_user_id IN ($dispatch))\r\n    AND ('${operator_group}' = '0' OR op.operator_group = '${operator_group}')\r\n    AND (\r\n      ('${min_incident_ttl}' = '0' OR\r\n        (CASE WHEN i.incident_finish_date IS NOT NULL\r\n              THEN EXTRACT(EPOCH FROM (i.incident_finish_date - i.incident_date))\r\n              ELSE EXTRACT(EPOCH FROM (NOW() - i.incident_date)) END) >= ${min_incident_ttl})\r\n    )\r\n    AND (\r\n      ('${max_incident_ttl}' = '0' OR\r\n        (CASE WHEN i.incident_finish_date IS NOT NULL\r\n              THEN EXTRACT(EPOCH FROM (i.incident_finish_date - i.incident_date))\r\n              ELSE EXTRACT(EPOCH FROM (NOW() - i.incident_date)) END) <= ${max_incident_ttl})\r\n    )\r\n    AND (\r\n      (-1 IN ($incident_type) AND (incident_type_id IS NULL OR incident_type_id IN ($incident_type)))\r\n      OR 0 IN ($incident_type)\r\n      OR incident_type_id IN ($incident_type)\r\n    )\r\n    AND (\r\n      (-1 IN ($incident_subtype) AND (incident_subtype_id IS NULL OR incident_subtype_id IN ($incident_subtype)))\r\n      OR 0 IN ($incident_subtype)\r\n      OR incident_subtype_id IN ($incident_subtype)\r\n    )\r\n    AND (\r\n      (-1 IN ($rvr_priority) AND (rvr_priority_id IS NULL OR rvr_priority_id IN ($rvr_priority)))\r\n      OR 0 IN ($rvr_priority)\r\n      OR rvr_priority_id IN ($rvr_priority)\r\n    )\r\n    AND ('0' = '$pole' OR p.pole LIKE TRIM('$pole') || '%')\r\n)\r\nSELECT\r\n  --stage_name,\r\n  sla_status,\r\n  COUNT(DISTINCT incident_id) AS count\r\nFROM stage_sla\r\nGROUP BY stage_name, sla_status\r\nORDER BY stage_name, sla_status;",
+                        "sql": {
+                          "columns": [
+                            {
+                              "parameters": [],
+                              "type": "function"
+                            }
+                          ],
+                          "groupBy": [
+                            {
+                              "property": {
+                                "type": "string"
+                              },
+                              "type": "groupBy"
+                            }
+                          ],
+                          "limit": 50
+                        }
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "piechart",
+            "version": "13.0.1",
+            "spec": {
+              "options": {
+                "displayLabels": [
+                  "percent"
+                ],
+                "legend": {
+                  "displayMode": "table",
+                  "placement": "bottom",
+                  "showLegend": true,
+                  "values": [
+                    "value"
+                  ]
+                },
+                "pieType": "donut",
+                "reduceOptions": {
+                  "calcs": [],
+                  "fields": "",
+                  "values": true
+                },
+                "sort": "desc",
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    }
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Информирование Просрочен (закрыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "red",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Информирование Просрочен (открыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Закрыто вовремя"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "green",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Просрочен (закрыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "red",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Просрочен (открыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
       "panel-8": {
         "kind": "Panel",
         "spec": {
@@ -14355,6 +14598,426 @@
                         "id": "color",
                         "value": {
                           "fixedColor": "red",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-80": {
+        "kind": "Panel",
+        "spec": {
+          "id": 80,
+          "title": "ЗО Подрядчик",
+          "description": "Распределение инцидентов категории АВР на этапе «ЗО Подрядчик» по соблюдению сроков SLA.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "grafana-postgresql-datasource",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "ffl50zkmfecxse"
+                      },
+                      "spec": {
+                        "dataset": "dispatch",
+                        "editorMode": "code",
+                        "format": "table",
+                        "rawQuery": true,
+                        "rawSql": "-- Grafana: Time series / Table. Переменные как в исходном запросе.\r\nWITH stage_sla AS (\r\n  SELECT DISTINCT ON (st.id)\r\n    st.id                          AS stage_time_id,\r\n    i.id                           AS incident_id,\r\n    s.name                         AS stage_name,\r\n    CASE\r\n      WHEN st.end_date IS NOT NULL THEN\r\n        CASE\r\n          WHEN st.end_date > (st.start_date + (sr.sla_deadline_minutes || ' minutes')::interval)\r\n            THEN 'Просрочен (закрыт)'\r\n          ELSE 'Закрыто вовремя'\r\n        END\r\n      ELSE\r\n        CASE\r\n          WHEN EXTRACT(EPOCH FROM ((st.start_date + (sr.sla_deadline_minutes || ' minutes')::interval) - NOW())) < 0\r\n            THEN 'Просрочен (открыт)'\r\n          WHEN EXTRACT(EPOCH FROM ((st.start_date + (sr.sla_deadline_minutes || ' minutes')::interval) - NOW())) <= 3600\r\n            THEN 'Менее часа'\r\n          ELSE 'В работе'\r\n        END\r\n    END AS sla_status\r\n  FROM incidents_incidentstagetime AS st\r\n    JOIN incidents_incidentstage AS s   ON st.stage_id = s.id\r\n    JOIN incidents_incidentcategory AS c ON s.category_id = c.id\r\n    JOIN incidents_incident AS i        ON st.incident_id = i.id\r\n    LEFT JOIN ts_pole AS p              ON i.pole_id = p.id\r\n    LEFT JOIN ts_region AS r            ON p.region_id = r.id\r\n    LEFT JOIN ts_macroregion AS m       ON r.macroregion_id = m.id\r\n    LEFT JOIN ts_basestation AS b       ON i.base_station_id = b.id\r\n    LEFT JOIN ts_basestation_operator AS bs_op ON b.id = bs_op.basestation_id\r\n    LEFT JOIN ts_basestationoperator AS op     ON bs_op.basestationoperator_id = op.id\r\n    -- SLA этапа по региону опоры инцидента:\r\n    JOIN incidents_incidentstageregionsla AS sr\r\n      ON sr.stage_id = st.stage_id\r\n     AND sr.region_id = p.region_id\r\n  WHERE\r\n    $__timeFilter(i.incident_date)\r\n    AND s.is_active\r\n    AND c.name = 'АВР'             -- только категория АВР\r\n    AND s.name = 'ЗО Подрядчик'\r\n    AND sr.sla_deadline_minutes IS NOT NULL\r\n    AND st.start_date IS NOT NULL\r\n    AND ($macroregion = 0 OR m.id IN ($macroregion))\r\n    AND ($avr_contractor = 0 OR p.avr_contractor_id IN ($avr_contractor))\r\n    AND ('${region_manager}' = '0' OR r.responsible_manager = '${region_manager}')\r\n    AND ($dispatch = 0 OR i.responsible_user_id IN ($dispatch))\r\n    AND ('${operator_group}' = '0' OR op.operator_group = '${operator_group}')\r\n    AND (\r\n      ('${min_incident_ttl}' = '0' OR\r\n        (CASE WHEN i.incident_finish_date IS NOT NULL\r\n              THEN EXTRACT(EPOCH FROM (i.incident_finish_date - i.incident_date))\r\n              ELSE EXTRACT(EPOCH FROM (NOW() - i.incident_date)) END) >= ${min_incident_ttl})\r\n    )\r\n    AND (\r\n      ('${max_incident_ttl}' = '0' OR\r\n        (CASE WHEN i.incident_finish_date IS NOT NULL\r\n              THEN EXTRACT(EPOCH FROM (i.incident_finish_date - i.incident_date))\r\n              ELSE EXTRACT(EPOCH FROM (NOW() - i.incident_date)) END) <= ${max_incident_ttl})\r\n    )\r\n    AND (\r\n      (-1 IN ($incident_type) AND (incident_type_id IS NULL OR incident_type_id IN ($incident_type)))\r\n      OR 0 IN ($incident_type)\r\n      OR incident_type_id IN ($incident_type)\r\n    )\r\n    AND (\r\n      (-1 IN ($incident_subtype) AND (incident_subtype_id IS NULL OR incident_subtype_id IN ($incident_subtype)))\r\n      OR 0 IN ($incident_subtype)\r\n      OR incident_subtype_id IN ($incident_subtype)\r\n    )\r\n    AND (\r\n      (-1 IN ($rvr_priority) AND (rvr_priority_id IS NULL OR rvr_priority_id IN ($rvr_priority)))\r\n      OR 0 IN ($rvr_priority)\r\n      OR rvr_priority_id IN ($rvr_priority)\r\n    )\r\n    AND ('0' = '$pole' OR p.pole LIKE TRIM('$pole') || '%')\r\n)\r\nSELECT\r\n  --stage_name,\r\n  sla_status,\r\n  COUNT(DISTINCT incident_id) AS count\r\nFROM stage_sla\r\nGROUP BY stage_name, sla_status\r\nORDER BY stage_name, sla_status;",
+                        "sql": {
+                          "columns": [
+                            {
+                              "parameters": [],
+                              "type": "function"
+                            }
+                          ],
+                          "groupBy": [
+                            {
+                              "property": {
+                                "type": "string"
+                              },
+                              "type": "groupBy"
+                            }
+                          ],
+                          "limit": 50
+                        }
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "piechart",
+            "version": "13.0.1",
+            "spec": {
+              "options": {
+                "displayLabels": [
+                  "percent"
+                ],
+                "legend": {
+                  "displayMode": "table",
+                  "placement": "bottom",
+                  "showLegend": true,
+                  "values": [
+                    "value"
+                  ]
+                },
+                "pieType": "donut",
+                "reduceOptions": {
+                  "calcs": [],
+                  "fields": "",
+                  "values": true
+                },
+                "sort": "desc",
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    }
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Информирование Просрочен (закрыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "red",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Информирование Просрочен (открыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Закрыто вовремя"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "green",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Просрочен (закрыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "red",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Просрочен (открыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "В работе"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "blue",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Менее часа"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "yellow",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-81": {
+        "kind": "Panel",
+        "spec": {
+          "id": 81,
+          "title": "ЗО 3-х лиц",
+          "description": "Распределение инцидентов категории АВР на этапе «ЗО 3-х лиц» по соблюдению сроков SLA.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "grafana-postgresql-datasource",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "ffl50zkmfecxse"
+                      },
+                      "spec": {
+                        "dataset": "dispatch",
+                        "editorMode": "code",
+                        "format": "table",
+                        "rawQuery": true,
+                        "rawSql": "-- Grafana: Time series / Table. Переменные как в исходном запросе.\r\nWITH stage_sla AS (\r\n  SELECT DISTINCT ON (st.id)\r\n    st.id                          AS stage_time_id,\r\n    i.id                           AS incident_id,\r\n    s.name                         AS stage_name,\r\n    CASE\r\n      WHEN st.end_date IS NOT NULL THEN\r\n        CASE\r\n          WHEN st.end_date > (st.start_date + (sr.sla_deadline_minutes || ' minutes')::interval)\r\n            THEN 'Просрочен (закрыт)'\r\n          ELSE 'Закрыто вовремя'\r\n        END\r\n      ELSE\r\n        CASE\r\n          WHEN EXTRACT(EPOCH FROM ((st.start_date + (sr.sla_deadline_minutes || ' minutes')::interval) - NOW())) < 0\r\n            THEN 'Просрочен (открыт)'\r\n          WHEN EXTRACT(EPOCH FROM ((st.start_date + (sr.sla_deadline_minutes || ' minutes')::interval) - NOW())) <= 3600\r\n            THEN 'Менее часа'\r\n          ELSE 'В работе'\r\n        END\r\n    END AS sla_status\r\n  FROM incidents_incidentstagetime AS st\r\n    JOIN incidents_incidentstage AS s   ON st.stage_id = s.id\r\n    JOIN incidents_incidentcategory AS c ON s.category_id = c.id\r\n    JOIN incidents_incident AS i        ON st.incident_id = i.id\r\n    LEFT JOIN ts_pole AS p              ON i.pole_id = p.id\r\n    LEFT JOIN ts_region AS r            ON p.region_id = r.id\r\n    LEFT JOIN ts_macroregion AS m       ON r.macroregion_id = m.id\r\n    LEFT JOIN ts_basestation AS b       ON i.base_station_id = b.id\r\n    LEFT JOIN ts_basestation_operator AS bs_op ON b.id = bs_op.basestation_id\r\n    LEFT JOIN ts_basestationoperator AS op     ON bs_op.basestationoperator_id = op.id\r\n    -- SLA этапа по региону опоры инцидента:\r\n    JOIN incidents_incidentstageregionsla AS sr\r\n      ON sr.stage_id = st.stage_id\r\n     AND sr.region_id = p.region_id\r\n  WHERE\r\n    $__timeFilter(i.incident_date)\r\n    AND s.is_active\r\n    AND c.name = 'АВР'             -- только категория АВР\r\n    AND s.name = 'ЗО 3-х лиц'\r\n    AND sr.sla_deadline_minutes IS NOT NULL\r\n    AND st.start_date IS NOT NULL\r\n    AND ($macroregion = 0 OR m.id IN ($macroregion))\r\n    AND ($avr_contractor = 0 OR p.avr_contractor_id IN ($avr_contractor))\r\n    AND ('${region_manager}' = '0' OR r.responsible_manager = '${region_manager}')\r\n    AND ($dispatch = 0 OR i.responsible_user_id IN ($dispatch))\r\n    AND ('${operator_group}' = '0' OR op.operator_group = '${operator_group}')\r\n    AND (\r\n      ('${min_incident_ttl}' = '0' OR\r\n        (CASE WHEN i.incident_finish_date IS NOT NULL\r\n              THEN EXTRACT(EPOCH FROM (i.incident_finish_date - i.incident_date))\r\n              ELSE EXTRACT(EPOCH FROM (NOW() - i.incident_date)) END) >= ${min_incident_ttl})\r\n    )\r\n    AND (\r\n      ('${max_incident_ttl}' = '0' OR\r\n        (CASE WHEN i.incident_finish_date IS NOT NULL\r\n              THEN EXTRACT(EPOCH FROM (i.incident_finish_date - i.incident_date))\r\n              ELSE EXTRACT(EPOCH FROM (NOW() - i.incident_date)) END) <= ${max_incident_ttl})\r\n    )\r\n    AND (\r\n      (-1 IN ($incident_type) AND (incident_type_id IS NULL OR incident_type_id IN ($incident_type)))\r\n      OR 0 IN ($incident_type)\r\n      OR incident_type_id IN ($incident_type)\r\n    )\r\n    AND (\r\n      (-1 IN ($incident_subtype) AND (incident_subtype_id IS NULL OR incident_subtype_id IN ($incident_subtype)))\r\n      OR 0 IN ($incident_subtype)\r\n      OR incident_subtype_id IN ($incident_subtype)\r\n    )\r\n    AND (\r\n      (-1 IN ($rvr_priority) AND (rvr_priority_id IS NULL OR rvr_priority_id IN ($rvr_priority)))\r\n      OR 0 IN ($rvr_priority)\r\n      OR rvr_priority_id IN ($rvr_priority)\r\n    )\r\n    AND ('0' = '$pole' OR p.pole LIKE TRIM('$pole') || '%')\r\n)\r\nSELECT\r\n  --stage_name,\r\n  sla_status,\r\n  COUNT(DISTINCT incident_id) AS count\r\nFROM stage_sla\r\nGROUP BY stage_name, sla_status\r\nORDER BY stage_name, sla_status;",
+                        "sql": {
+                          "columns": [
+                            {
+                              "parameters": [],
+                              "type": "function"
+                            }
+                          ],
+                          "groupBy": [
+                            {
+                              "property": {
+                                "type": "string"
+                              },
+                              "type": "groupBy"
+                            }
+                          ],
+                          "limit": 50
+                        }
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "piechart",
+            "version": "13.0.1",
+            "spec": {
+              "options": {
+                "displayLabels": [
+                  "percent"
+                ],
+                "legend": {
+                  "displayMode": "table",
+                  "placement": "bottom",
+                  "showLegend": true,
+                  "values": [
+                    "value"
+                  ]
+                },
+                "pieType": "donut",
+                "reduceOptions": {
+                  "calcs": [],
+                  "fields": "",
+                  "values": true
+                },
+                "sort": "desc",
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    }
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Информирование Просрочен (закрыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "red",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Информирование Просрочен (открыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Закрыто вовремя"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "green",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Просрочен (закрыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "red",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Просрочен (открыт)"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "В работе"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "blue",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Менее часа"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "yellow",
                           "mode": "fixed"
                         }
                       }
@@ -14579,7 +15242,7 @@
                         "x": 0,
                         "y": 0,
                         "width": 14,
-                        "height": 23,
+                        "height": 25,
                         "element": {
                           "kind": "ElementReference",
                           "name": "panel-1"
@@ -14592,7 +15255,7 @@
                         "x": 14,
                         "y": 0,
                         "width": 10,
-                        "height": 4,
+                        "height": 5,
                         "element": {
                           "kind": "ElementReference",
                           "name": "panel-4"
@@ -14603,9 +15266,9 @@
                       "kind": "GridLayoutItem",
                       "spec": {
                         "x": 14,
-                        "y": 4,
+                        "y": 5,
                         "width": 10,
-                        "height": 4,
+                        "height": 5,
                         "element": {
                           "kind": "ElementReference",
                           "name": "panel-60"
@@ -14616,7 +15279,7 @@
                       "kind": "GridLayoutItem",
                       "spec": {
                         "x": 14,
-                        "y": 8,
+                        "y": 10,
                         "width": 10,
                         "height": 15,
                         "element": {
@@ -14629,7 +15292,7 @@
                       "kind": "GridLayoutItem",
                       "spec": {
                         "x": 0,
-                        "y": 23,
+                        "y": 25,
                         "width": 24,
                         "height": 11,
                         "element": {
@@ -14642,7 +15305,7 @@
                       "kind": "GridLayoutItem",
                       "spec": {
                         "x": 0,
-                        "y": 34,
+                        "y": 36,
                         "width": 24,
                         "height": 4,
                         "element": {
@@ -14947,6 +15610,50 @@
                                   "element": {
                                     "kind": "ElementReference",
                                     "name": "panel-20"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "kind": "RowsLayoutRow",
+                      "spec": {
+                        "title": "SLA по этапам",
+                        "collapse": true,
+                        "layout": {
+                          "kind": "AutoGridLayout",
+                          "spec": {
+                            "maxColumnCount": 3,
+                            "columnWidthMode": "standard",
+                            "rowHeightMode": "standard",
+                            "items": [
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-79"
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-80"
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-81"
                                   }
                                 }
                               }
