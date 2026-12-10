@@ -221,7 +221,12 @@ class CommentConsumer(AsyncWebsocketConsumer):
         comment_id = data.get('id')
         content = str(data.get('content', '')).strip()
 
-        comment = Comment.objects.get(id=comment_id)
+        try:
+            comment = Comment.objects.get(id=comment_id)
+        except Comment.DoesNotExist:
+            raise ValidationError(
+                'Комментарий не найден или уже был удалён.'
+            )
 
         is_admin = user.is_staff or user.is_superuser
         if comment.author != user and not is_admin:
@@ -247,7 +252,15 @@ class CommentConsumer(AsyncWebsocketConsumer):
         user: User = self.scope['user']
         comment_id = data.get('id')
 
-        comment = Comment.objects.get(id=comment_id)
+        if not comment_id:
+            raise ValidationError('Не передан идентификатор комментария.')
+
+        try:
+            comment = Comment.objects.get(id=comment_id)
+        except Comment.DoesNotExist:
+            raise ValidationError(
+                'Комментарий не найден или уже был удалён.'
+            )
 
         is_admin = user.is_staff or user.is_superuser
         if comment.author != user and not is_admin:
