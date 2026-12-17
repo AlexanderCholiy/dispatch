@@ -129,10 +129,6 @@ def send_via_django_email(
 
     mime_message: SafeMIMEText = message.message()
 
-    for part in mime_message.walk():
-        if part.get_content_type().startswith('text/'):
-            part.set_charset('utf-8')
-
     raw_mime_bytes = mime_message.as_bytes()
 
     mime_instance, _ = EmailMime.objects.get_or_create(

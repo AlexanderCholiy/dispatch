@@ -255,3 +255,19 @@ class IncidentReportViewSet(viewsets.ReadOnlyModelViewSet):
             })
 
         return Response({'archives': archives})
+
+    @action(
+        detail=False,
+        methods=['get'],
+        url_path=r'(?P<filename>archive_\d{4}_Q[1-4]_incidents\.csv)',
+    )
+    def download_archive(self, request: Request, filename: str):
+        file_path = ARCHIVE_INCIDENTS_DIR / filename
+        response = self._get_cached_file_response(file_path)
+        if response:
+            return response
+
+        return HttpResponse(
+            'Архивный файл не найден.',
+            status=HTTPStatus.NOT_FOUND,
+        )

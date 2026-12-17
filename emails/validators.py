@@ -54,21 +54,18 @@ class EmailValidator:
             return email_subject
         return subject
 
-    def prepare_email_from(self, email_from_original: header.Header) -> str:
-        raw_value = str(email_from_original)
+    def prepare_email_from(self, raw_from: str) -> str:
+        # Проверяем наличие адреса в угловых скобках
+        match = re.search(r'<([^<>]+@[^<>]+)>', raw_from)
+        if match:
+            return match.group(1).strip().lower()
 
-        raw_value = ' '.join(raw_value.splitlines())
+        # Если скобок нет, используем стандартный парсер
+        _, email_addr = parseaddr(raw_from)
+        if '@' in email_addr:
+            return email_addr.strip().lower()
 
-        decoded_from = self._decode_mime_header(raw_value)
-
-        _, addr = parseaddr(decoded_from)
-
-        if addr:
-            return addr.strip().lower()
-
-        raise ValueError(
-            f'Не удалось извлечь email из From: {decoded_from}'
-        )
+        raise ValueError(f'Не удалось извлечь email из From: {raw_from}')
 
     def _decode_mime_header(self, value: str) -> str:
         """Декодирует MIME-заголовки вроде =?utf-8?B?...?="""
