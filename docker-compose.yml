@@ -79,7 +79,7 @@ services:
       context: .
     working_dir: /app
     command: >
-      celery -A backend.celery worker --loglevel=error --logfile=/app/logs/celery/celery_worker.log -Q default,low,medium,high  --concurrency=2
+      celery -A backend.celery worker --loglevel=info --logfile=/app/logs/celery/celery_worker.log -Q default,low,medium,high  --concurrency=2
     env_file: .env
     environment:
       TZ: "Europe/Moscow"
@@ -107,7 +107,7 @@ services:
     build:
       context: .
     working_dir: /app
-    command: celery -A backend.celery worker --loglevel=error --logfile=/app/logs/celery/celery_heavy_worker.log -Q heavy --concurrency=2
+    command: celery -A backend.celery worker --loglevel=info --logfile=/app/logs/celery/celery_heavy_worker.log -Q heavy --concurrency=2
     env_file: .env
     environment:
       TZ: "Europe/Moscow"
@@ -133,7 +133,7 @@ services:
   dispatch_celery_beat:
     <<: *default-logging
     build: .
-    command: celery -A backend.celery beat --loglevel=error --logfile=/app/logs/celery/celery_beat.log
+    command: celery -A backend.celery beat --loglevel=info --logfile=/app/logs/celery/celery_beat.log
     env_file: .env
     environment:
       TZ: "Europe/Moscow"
