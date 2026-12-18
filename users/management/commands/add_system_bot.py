@@ -5,85 +5,87 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.db.models import Q
 
-from core.pretty_print import PrettyPrint
 from users.models import PendingUser, Roles
 
 
 class Command(BaseCommand):
     help = 'Создает бота системы, если он не существует'
 
-    BOT_USERNAME = os.getenv('BOT_USERNAME')
-    BOT_EMAIL = os.getenv('BOT_EMAIL')
-    BOT_PASSWORD = os.getenv('BOT_PASSWORD')
-
     @transaction.atomic
-    def handle(self, *args, **kwargs):
-
+    def handle(self, *args, **options):
         User = get_user_model()
 
-        missing_vars = []
-        if not self.BOT_USERNAME:
-            missing_vars.append('BOT_USERNAME')
-        if not self.BOT_EMAIL:
-            missing_vars.append('BOT_EMAIL')
-        if not self.BOT_PASSWORD:
-            missing_vars.append('BOT_PASSWORD')
+        bot_username = os.getenv('BOT_USERNAME')
+        bot_email = os.getenv('BOT_EMAIL')
+        bot_password = os.getenv('BOT_PASSWORD')
 
-        if missing_vars:
-            missing_vars_part = ', '.join(missing_vars)
-            msg = (
-                ('❌ Не заданы переменные окружения:', False),
-                (missing_vars_part, True),
+        missing_vars = [
+            name
+            for name, val in (
+                ('BOT_USERNAME', bot_username),
+                ('BOT_EMAIL', bot_email),
+                ('BOT_PASSWORD', bot_password),
             )
-            PrettyPrint.error_print(*msg)
+            if not val
+        ]
+        if missing_vars:
+            self.stderr.write(
+                self.style.ERROR(
+                    'Не заданы переменные окружения: '
+                    f'{", ".join(missing_vars)}'
+                )
+            )
             return
 
-        if User.objects.filter(
-            username=self.BOT_USERNAME, is_staff=True
-        ).exists():
-            msg = (
-                ('✅ Бот', False),
-                (self.BOT_USERNAME, True),
-                ('уже существует.', False),
+        # Проверяем наличие бота или суперпользователя
+        # как по username, так и по email
+        existing_staff = User.objects.filter(
+            Q(username=bot_username) | Q(email__iexact=bot_email),
+            Q(is_staff=True) | Q(is_superuser=True),
+        ).first()
+        if existing_staff:
+            self.stdout.write(
+                f'Бот "{existing_staff.username}" ({existing_staff.email}) '
+                'уже существует.'
             )
-            PrettyPrint.info_print(*msg)
             return
 
         pending_deleted, _ = PendingUser.objects.filter(
-            Q(username=self.BOT_USERNAME) | Q(email=self.BOT_EMAIL)
+            Q(username=bot_username) | Q(email__iexact=bot_email)
         ).delete()
         if pending_deleted:
-            msg = (
-                ('🧹 Удалены PendingUser с username=', False),
-                (self.BOT_USERNAME, True),
-                ('или email=', False),
-                (self.BOT_EMAIL, True),
+            self.stdout.write(
+                self.style.WARNING(
+                    f'Удалены записи PendingUser с username={bot_username} '
+                    f'или email={bot_email}.'
+                )
             )
-            PrettyPrint.warning_print(*msg)
 
-        user_deleted, _ = User.objects.filter(
-            Q(username=self.BOT_USERNAME) | Q(email=self.BOT_EMAIL),
-        ).exclude(is_superuser=True).delete()
-        if user_deleted:
-            msg = (
-                ('🧹 Удалены обычные пользователи с username=', False),
-                (self.BOT_USERNAME, True),
-                ('или email=', False),
-                (self.BOT_EMAIL, True),
+        user_deleted, _ = (
+            User.objects.filter(
+                Q(username=bot_username) | Q(email__iexact=bot_email)
             )
-            PrettyPrint.warning_print(*msg)
+            .exclude(Q(is_staff=True) | Q(is_superuser=True))
+            .delete()
+        )
+        if user_deleted:
+            self.stdout.write(
+                self.style.WARNING(
+                    f'Удалены обычные пользователи с username={bot_username} '
+                    f'или email={bot_email}.'
+                )
+            )
 
         User.objects.create_user(
-            username=self.BOT_USERNAME,
-            email=self.BOT_EMAIL,
-            password=self.BOT_PASSWORD,
+            username=bot_username,
+            email=bot_email,
+            password=bot_password,
             role=Roles.USER,
             is_staff=True,
         )
 
-        msg = (
-            ('✅ Бот', False),
-            (self.BOT_USERNAME, True),
-            ('успешно создан.', True)
+        self.stdout.write(
+            self.style.SUCCESS(
+                f'Бот "{bot_username}" успешно создан.'
+            )
         )
-        PrettyPrint.success_print(*msg)
