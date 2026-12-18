@@ -1304,8 +1304,8 @@ def incident_detail(request: HttpRequest, incident_id: int) -> HttpResponse:
                 get_incident_stage_summary(target_incident)
             )
 
-            emails_with_attachments = get_emails_with_attachments(
-                new_email_tree
+            emails_with_attachments, total_attachments_count = (
+                get_emails_with_attachments(new_email_tree)
             )
 
             context = {
@@ -1324,6 +1324,7 @@ def incident_detail(request: HttpRequest, incident_id: int) -> HttpResponse:
                 'incident_similarity': incident_similarity,
                 'stage_panel_links': stage_panel_links,
                 'emails_with_attachments': emails_with_attachments,
+                'total_attachments_count': total_attachments_count,
             }
             return render(request, template_name, context)
 
@@ -1503,7 +1504,9 @@ def incident_detail(request: HttpRequest, incident_id: int) -> HttpResponse:
         get_incident_stage_summary(incident)
     )
 
-    emails_with_attachments = get_emails_with_attachments(email_three)
+    emails_with_attachments, total_attachments_count = (
+        get_emails_with_attachments(email_three)
+    )
 
     context = {
         'incident': incident,
@@ -1523,6 +1526,7 @@ def incident_detail(request: HttpRequest, incident_id: int) -> HttpResponse:
         'incident_similarity': incident_similarity,
         'stage_panel_links': stage_panel_links,
         'emails_with_attachments': emails_with_attachments,
+        'total_attachments_count': total_attachments_count,
     }
 
     return render(request, template_name, context)
