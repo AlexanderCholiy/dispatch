@@ -333,41 +333,53 @@ def wake_up_incident_from_hold(self, incident_id: int):
 )
 def check_stale_on_hold():
     """
-    Периодическая задача.
-    Проверяет инциденты с установленной on_hold_until, которые должны были
-    вернуться в работу, но не вернулись.
+    Периодическая задача опроса (polling).
+    Проверяет инциденты с наступившей on_hold_until (включая долгосрочные,
+    которые сигнал не ставил в RabbitMQ) и запускает их возврат в работу.
     """
     now = timezone.now()
 
     stale_incidents = Incident.objects.filter(
+        on_hold_until__isnull=False,
         on_hold_until__lte=now,
         is_incident_finish=False,
-    ).exclude(on_hold_until=None)
+    ).only('id', 'on_hold_until')
 
     count = 0
     for incident in stale_incidents:
-        celery_logger.warning(
-            f'Найден зависший инцидент {incident} с просроченной датой '
-            'отсрочки. Принудительный возврат в работу.'
-        )
+        delay = now - incident.on_hold_until
+
+        if delay > POLLING_OVERDUE_THRESHOLD:
+            celery_logger.warning(
+                f'Инцидент {incident.id}: '
+                f'снятие с отсрочки просрочено на {delay} '
+                f'(план: {incident.on_hold_until}). '
+                'Принудительный возврат в работу.'
+            )
+        else:
+            celery_logger.debug(
+                f'Инцидент {incident.id}: '
+                'наступило время возврата из отсрочки '
+                f'({incident.on_hold_until}). Запуск задачи.'
+            )
 
         wake_up_incident_from_hold.delay(incident.id)
         count += 1
 
-    if not count:
-        celery_logger.debug('Зависших инцидентов с отсрочкой не найдено.')
+    if count > 0:
+        celery_logger.debug(
+            f'Отправлено на возврат из отсрочки {count} инцидентов.'
+        )
+    else:
+        celery_logger.debug('Инцидентов для возврата из отсрочки не найдено.')
 
-    stale_closed_qs = Incident.objects.filter(
+    updated_count = Incident.objects.filter(
         on_hold_until__isnull=False,
         is_incident_finish=True,
-    )
+    ).update(on_hold_until=None)
 
-    count = stale_closed_qs.count()
-
-    if count:
-        updated_count = stale_closed_qs.update(on_hold_until=None)
-
-        celery_logger.info(
+    if updated_count:
+        celery_logger.debug(
             f'Успешно очищено on_hold_until у {updated_count} закрытых '
             'инцидентов.'
         )

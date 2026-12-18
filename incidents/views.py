@@ -30,14 +30,18 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django_ratelimit.decorators import ratelimit
 
-from core.constants import CURRENT_TZ, DATETIME_LOCAL_FORMAT
+from core.constants import (
+    CURRENT_TZ,
+    DATETIME_LOCAL_FORMAT,
+    RABBITMQ_SAFE_ETA_THRESHOLD
+)
 from core.exceptions import (
     ApiBadRequest,
     ApiNotFound,
     ApiServerError,
     ApiTooManyRequests
 )
-from core.loggers import yt_logger
+from core.loggers import celery_logger, yt_logger
 from core.services.formatters import format_timedelta_readable
 from core.services.get_max_today_datetime import get_max_today_datetime
 from core.services.get_raw_cookie import get_raw_cookie
@@ -4073,13 +4077,30 @@ def incident_on_hold(request: HttpRequest, incident_id: int):
                     f'Инцидент отложен до {on_hold_until:%d.%m.%Y %H:%M}.',
                 )
 
-            # Планируем задачу только после успешного коммита транзакции:
-            transaction.on_commit(
-                lambda: wake_up_incident_from_hold.apply_async(
-                    args=[incident.id],
-                    eta=on_hold_until,
+            now = timezone.now()
+
+            # Планируем задачу через eta только в пределах безопасного
+            # горизонта RabbitMQ;
+            # более дальние отсрочки подхватит периодическая
+            # check_stale_on_hold.
+            if on_hold_until <= now:
+                transaction.on_commit(
+                    lambda: wake_up_incident_from_hold.delay(incident.id)
                 )
-            )
+            elif on_hold_until - now <= RABBITMQ_SAFE_ETA_THRESHOLD:
+                transaction.on_commit(
+                    lambda: wake_up_incident_from_hold.apply_async(
+                        args=[incident.id],
+                        eta=on_hold_until,
+                    )
+                )
+            else:
+                celery_logger.debug(
+                    f'Инцидент {incident.id}: '
+                    f'дата отсрочки ({on_hold_until}) превышает '
+                    f'порог {RABBITMQ_SAFE_ETA_THRESHOLD}. '
+                    'Обработает периодическая задача check_stale_on_hold.'
+                )
 
         return redirect('incidents:incident_detail', incident_id=incident.id)
 

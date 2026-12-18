@@ -313,7 +313,13 @@ CELERY_BEAT_SCHEDULE = {
     },
     'check-stale-on-hold': {
         'task': 'incidents.tasks.check_stale_on_hold',
-        'schedule': 900,  # каждые 15 минут
+        # Запускаем каждые 2 минуты (120 сек), так как сигнал не ставит в
+        # очередь
+        # RabbitMQ задачи с eta дальше RABBITMQ_SAFE_ETA_THRESHOLD
+        # (из-за ограничения
+        # consumer_timeout = 30 мин), полностью делегируя возврат долгосрочных
+        # инцидентов из отсрочки этой периодической проверке.
+        'schedule': 120,
     },
     'update-user-last-online': {
         'task': 'users.tasks.update_user_last_online',
