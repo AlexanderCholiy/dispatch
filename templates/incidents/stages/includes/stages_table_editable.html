@@ -21,7 +21,7 @@
   
     <tbody class="stages-tbody">
       {% for form in formset %}
-        <tr class="stages-row {% if form.instance.pk %}is-saved{% else %}is-new{% endif %}">
+        <tr class="stages-row {% if form.instance.pk %}is-saved{% else %}is-new{% endif %}{% if form.non_field_errors %} has-error{% endif %}">
           <td class="col-stage" data-label="Этап">
             {{ form.id }}
             {{ form.stage }}
@@ -84,15 +84,17 @@
               <i class="bx bx-x"></i>
             </label>
           </td>
-  
-          {% if form.non_field_errors %}
+        </tr>
+
+        {% if form.non_field_errors %}
+          <tr class="stages-row-error">
             <td class="col-error" colspan="6">
               {% for error in form.non_field_errors %}
                 <span class="cell-error">{{ error }}</span>
               {% endfor %}
             </td>
-          {% endif %}
-        </tr>
+          </tr>
+        {% endif %}
       {% endfor %}
     </tbody>
   </table>

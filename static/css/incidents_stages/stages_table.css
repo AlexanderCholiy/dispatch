@@ -118,3 +118,7 @@
   border-color: var(--red-color);
   color: var(--color);
 }
+
+.stages-global-errors {
+  color: var(--color);
+}
