@@ -173,7 +173,7 @@ DATABASES = {
         'CONN_MAX_AGE': 180,
         'CONN_HEALTH_CHECKS': True,
         'OPTIONS': {
-            'connect_timeout': 3,
+            'connect_timeout': 10,
             'options': '-c statement_timeout=10000'
         },
     },
