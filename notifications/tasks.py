@@ -5,6 +5,7 @@ from celery import shared_task
 from channels.layers import get_channel_layer
 from django.utils import timezone
 
+from core.constants import POLLING_OVERDUE_THRESHOLD
 from core.loggers import celery_logger
 from users.models import User
 
@@ -85,30 +86,52 @@ def send_notification_task(self, notification_id: int):
     time_limit=45,
 )
 def check_overdue_notifications():
-    """Проверка уведомлений, которые должны быть отправлены, но не были."""
-    now = timezone.now() + timedelta(seconds=1)
+    """
+    Периодическая задача опроса (polling).
+    Проверяет уведомления с наступившим send_at (включая долгосрочные,
+    которые сигнал не ставил в RabbitMQ) и отправляет их в очередь.
+    """
+    now = timezone.now()
+    check_threshold = now + timedelta(seconds=1)
     ago = now - OLD_NOTIFICATIONS_TTL
 
-    notifications = Notification.objects.filter(
-        read=False,
-        scheduled=False,
-        send_at__lte=now,
-        send_at__gte=ago,
-    ).exclude(level=NotificationLevel.LOW)
-    total = notifications.count()
-    sent_count = 0
+    notifications = (
+        Notification.objects.filter(
+            read=False,
+            scheduled=False,
+            send_at__lte=check_threshold,
+            send_at__gte=ago,
+        )
+        .exclude(level=NotificationLevel.LOW)
+        .only('id', 'send_at')
+    )
 
+    sent_count = 0
     for notification in notifications:
+        delay = now - notification.send_at
+
+        if delay > POLLING_OVERDUE_THRESHOLD:
+            celery_logger.warning(
+                f'Уведомление {notification.id}: '
+                f'отправка просрочена на {delay} '
+                f'(план: {notification.send_at}). '
+                'Принудительная постановка в очередь.'
+            )
+        else:
+            celery_logger.debug(
+                f'Уведомление {notification.id}: наступило время отправки '
+                f'({notification.send_at}). Постановка в очередь.'
+            )
+
         send_notification_task.delay(notification.id)
         sent_count += 1
 
-    if total:
-        celery_logger.warning(
-            (
-                f'Проверка просроченных уведомлений: {sent_count} / {total} '
-                'уведомлений отправлены в очередь'
-            )
+    if sent_count > 0:
+        celery_logger.debug(
+            f'Отправлено в очередь на отправку {sent_count} уведомлений.'
         )
+    else:
+        celery_logger.debug('Уведомлений для отправки не найдено.')
 
 
 @shared_task(

@@ -293,37 +293,30 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'api.tasks.rebuild_energy_reports',
         'schedule': 900,  # каждые 15 мин (cache 30 мин)
     },
-    'check_overdue_notifications': {
-        'task': 'notifications.tasks.check_overdue_notifications',
-        'schedule': 600,  # каждые 10 минут
-    },
     'schedule_birthday_notifications': {
         'task': 'notifications.tasks.schedule_birthday_notifications',
         'schedule': crontab(hour=9, minute=0),
     },
+    'update-user-last-online': {
+        'task': 'users.tasks.update_user_last_online',
+        'schedule': 150,  # каждые 2.5 мин (cache 5 мин)
+    },
+
+    # --- Периодические задачи опроса (polling) ---
+    # Запускаются часто, так как отложенные задачи со сроком дальше
+    # RABBITMQ_SAFE_ETA_THRESHOLD (ограничение consumer_timeout = 30 мин)
+    # не ставятся в RabbitMQ напрямую, а подхватываются из БД по расписанию.
+    'check_overdue_notifications': {
+        'task': 'notifications.tasks.check_overdue_notifications',
+        'schedule': 120,  # каждые 2 мин (отложенные уведомления)
+    },
     'check-stale-auto-closes': {
         'task': 'incidents.tasks.check_stale_auto_closes',
-        # Запускаем каждые 2 минуты (120 сек), так как сигнал
-        # handle_auto_close_signal
-        # не ставит в очередь RabbitMQ задачи с eta дальше
-        # RABBITMQ_SAFE_ETA_THRESHOLD
-        # (из-за ограничения consumer_timeout = 30 мин), полностью делегируя
-        # закрытие долгосрочных инцидентов этой периодической проверке.
-        'schedule': 120,
+        'schedule': 120,  # каждые 2 мин (автозакрытие инцидентов)
     },
     'check-stale-on-hold': {
         'task': 'incidents.tasks.check_stale_on_hold',
-        # Запускаем каждые 2 минуты (120 сек), так как сигнал не ставит в
-        # очередь
-        # RabbitMQ задачи с eta дальше RABBITMQ_SAFE_ETA_THRESHOLD
-        # (из-за ограничения
-        # consumer_timeout = 30 мин), полностью делегируя возврат долгосрочных
-        # инцидентов из отсрочки этой периодической проверке.
-        'schedule': 120,
-    },
-    'update-user-last-online': {
-        'task': 'users.tasks.update_user_last_online',
-        'schedule': 150,  # каждые 5 мин (cache 5 мин)
+        'schedule': 120,  # каждые 2 мин (возврат инцидентов из отсрочки)
     },
 }
 
