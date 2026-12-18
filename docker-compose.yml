@@ -1,3 +1,6 @@
+# Пересобрать cellery контейнеры при изменении кода задач:
+# sudo docker compose up -d --build --no-deps dispatch_celery_worker dispatch_celery_heavy_worker dispatch_celery_beat
+
 volumes:
   dispatch_db_data:
   dispatch_static:
@@ -133,7 +136,7 @@ services:
   dispatch_celery_beat:
     <<: *default-logging
     build: .
-    command: celery -A backend.celery beat --loglevel=info --logfile=/app/logs/celery/celery_beat.log
+    command: celery -A backend.celery beat --loglevel=error --logfile=/app/logs/celery/celery_beat.log
     env_file: .env
     environment:
       TZ: "Europe/Moscow"

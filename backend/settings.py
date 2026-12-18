@@ -303,7 +303,13 @@ CELERY_BEAT_SCHEDULE = {
     },
     'check-stale-auto-closes': {
         'task': 'incidents.tasks.check_stale_auto_closes',
-        'schedule': 900,  # каждые 15 минут
+        # Запускаем каждые 2 минуты (120 сек), так как сигнал
+        # handle_auto_close_signal
+        # не ставит в очередь RabbitMQ задачи с eta дальше
+        # RABBITMQ_SAFE_ETA_THRESHOLD
+        # (из-за ограничения consumer_timeout = 30 мин), полностью делегируя
+        # закрытие долгосрочных инцидентов этой периодической проверке.
+        'schedule': 120,
     },
     'check-stale-on-hold': {
         'task': 'incidents.tasks.check_stale_on_hold',

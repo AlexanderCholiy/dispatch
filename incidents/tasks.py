@@ -5,7 +5,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from core.constants import DATETIME_FORMAT
+from core.constants import DATETIME_FORMAT, POLLING_OVERDUE_THRESHOLD
 from core.loggers import celery_logger
 from notifications.models import Notification, NotificationLevel
 
@@ -174,45 +174,50 @@ def close_incident_auto(self, incident_id: int):
 )
 def check_stale_auto_closes():
     """
-    Периодическая задача.
-    Проверяет инциденты с установленной auto_close_date, которые должны были
-    закрыться, но не закрылись.
+    Периодическая задача опроса (polling).
+    Проверяет инциденты с наступившей auto_close_date (включая долгосрочные,
+    которые сигнал не ставил в RabbitMQ) и запускает их закрытие.
     """
     now = timezone.now()
 
     stale_incidents = Incident.objects.filter(
+        auto_close_date__isnull=False,
         auto_close_date__lte=now,
         is_incident_finish=False,
-    ).exclude(auto_close_date=None)
+    ).only('id', 'auto_close_date')
 
     count = 0
     for incident in stale_incidents:
-        celery_logger.warning(
-            f'Найден зависший инцидент {incident} с просроченной датой '
-            'автозакрытия. Принудительное закрытие.'
-        )
+        delay = now - incident.auto_close_date
+
+        if delay > POLLING_OVERDUE_THRESHOLD:
+            celery_logger.warning(
+                f'Инцидент {incident.id}: автозакрытие просрочено на {delay} '
+                f'(план: {incident.auto_close_date}). Принудительное закрытие.'
+            )
+        else:
+            celery_logger.debug(
+                f'Инцидент {incident.id}: наступило время автозакрытия '
+                f'({incident.auto_close_date}). Запуск задачи.'
+            )
 
         close_incident_auto.delay(incident.id)
         count += 1
 
     if count > 0:
-        celery_logger.info(
-            f'Обработано {count} зависших инцидентов с автозакрытием.'
+        celery_logger.debug(
+            f'Отправлено на автозакрытие {count} инцидентов.'
         )
     else:
-        celery_logger.debug('Зависших инцидентов с автозакрытием не найдено.')
+        celery_logger.debug('Инцидентов для автозакрытия не найдено.')
 
-    stale_closed_qs = Incident.objects.filter(
+    updated_count = Incident.objects.filter(
         auto_close_date__isnull=False,
         is_incident_finish=True,
-    )
+    ).update(auto_close_date=None)
 
-    count = stale_closed_qs.count()
-
-    if count:
-        updated_count = stale_closed_qs.update(auto_close_date=None)
-
-        celery_logger.info(
+    if updated_count:
+        celery_logger.debug(
             f'Успешно очищено auto_close_date у {updated_count} закрытых '
             'инцидентов.'
         )

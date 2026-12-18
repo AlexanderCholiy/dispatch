@@ -4,11 +4,13 @@ from typing import Optional
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
 from django.utils import timezone
 
 from api.serializers.comment import CommentSerializer
+from core.constants import RABBITMQ_SAFE_ETA_THRESHOLD
 from core.loggers import celery_logger
 from incidents.constants import AUTO_CLOSE_CACHE_KEY_PREFIX
 from incidents.services.get_incident_auto_close_ttl import (
@@ -101,18 +103,18 @@ def handle_auto_close_signal(
 ):
     """
     Сигнал, который срабатывает после сохранения модели Incident.
-    Запускает задачу Celery, если была установлена дата автозакрытия.
+    Запускает задачу Celery, если дата автозакрытия попадает в безопасный
+    горизонт RabbitMQ; более дальние сроки обрабатывает
+    check_stale_auto_closes.
     """
     current_auto_close_date = instance.auto_close_date
+    cache_key = f'{AUTO_CLOSE_CACHE_KEY_PREFIX}{instance.pk}'
 
     if not current_auto_close_date or instance.is_incident_finish:
-        if instance.pk:
-            cache.delete(f'{AUTO_CLOSE_CACHE_KEY_PREFIX}{instance.pk}')
+        cache.delete(cache_key)
         return
 
-    cache_key = f'{AUTO_CLOSE_CACHE_KEY_PREFIX}{instance.pk}'
     old_date_str: Optional[str] = cache.get(cache_key)
-
     old_auto_close_date = None
     if old_date_str:
         try:
@@ -122,34 +124,45 @@ def handle_auto_close_signal(
         except ValueError:
             pass
 
-    is_changed = False
-
-    if created:
-        is_changed = True
-    elif old_auto_close_date != current_auto_close_date:
-        is_changed = True
-
-    if not is_changed:
+    if not created and old_auto_close_date == current_auto_close_date:
         celery_logger.debug(
             f'Инцидент {instance}: дата автозакрытия не изменилась '
             f'({current_auto_close_date}). Пропуск задачи.'
         )
         return
 
-    if current_auto_close_date > timezone.now():
-        close_incident_auto.apply_async(
-            args=[instance.pk],
-            eta=current_auto_close_date
+    # Обновляем дату в кэше, чтобы избежать дублирования при повторных
+    # сохранениях
+    cache.set(cache_key, current_auto_close_date.isoformat())
+
+    now = timezone.now()
+    prefix = (
+        f'Новый инцидент {instance}:' if created else f'Инцидент {instance}:'
+    )
+
+    if current_auto_close_date <= now:
+        transaction.on_commit(
+            lambda: close_incident_auto.delay(instance.pk)
         )
-        msg = (
-            f'Новый инцидент {instance}.'
-            if created else f'Инцидент {instance}:'
+        celery_logger.warning(
+            f'{prefix} дата автозакрытия просрочена '
+            f'({current_auto_close_date}), '
+            'запуск немедленно.'
+        )
+    elif current_auto_close_date - now <= RABBITMQ_SAFE_ETA_THRESHOLD:
+        transaction.on_commit(
+            lambda: close_incident_auto.apply_async(
+                args=[instance.pk],
+                eta=current_auto_close_date,
+            )
         )
         celery_logger.debug(
-            f'{msg} задача запланирована на {current_auto_close_date}'
+            f'{prefix} задача запланирована через eta '
+            f'на {current_auto_close_date}.'
         )
     else:
-        close_incident_auto.delay(instance.pk)
-        celery_logger.warning(
-            f'Инцидент {instance}: дата просрочена, запуск немедленно.'
+        celery_logger.debug(
+            f'{prefix} дата автозакрытия ({current_auto_close_date}) '
+            f'превышает порог {RABBITMQ_SAFE_ETA_THRESHOLD}. '
+            'Обработает периодическая задача check_stale_auto_closes.'
         )
