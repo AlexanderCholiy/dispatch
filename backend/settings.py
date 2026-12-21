@@ -174,7 +174,7 @@ DATABASES = {
         'CONN_HEALTH_CHECKS': True,
         'OPTIONS': {
             'connect_timeout': 10,
-            'options': '-c statement_timeout=10000'
+            'options': '-c statement_timeout=10000 -c lock_timeout=5000'
         },
     },
     'monitoring': {
@@ -504,7 +504,7 @@ LOGGING = {
         },
         'rotating_celery_file': {
             'class': 'logging.handlers.RotatingFileHandler',
-            'level': 'INFO',
+            'level': 'ERROR',
             'formatter': 'verbose',
             'filename': os.path.join(
                 BASE_DIR, 'logs', 'celery', 'django_celery.log'
@@ -533,7 +533,7 @@ LOGGING = {
             'handlers': [
                 'rotating_celery_file', 'console'
             ] if DEBUG else ['rotating_celery_file'],
-            'level': 'INFO',
+            'level': 'ERROR',
             'propagate': False,
         }
     },
